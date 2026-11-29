@@ -1,0 +1,16 @@
+{
+  "status": "prepared",
+  "cases": 60,
+  "as_of": "2026-01-01",
+  "target_end_exclusive": "2026-02-01",
+  "history_days": 90,
+  "holdout_days": 31,
+  "training": false,
+  "task": "contextual January average of daily metrics",
+  "visible_source_hashes": {
+    "history": "18543769aa27ca769bafb00ee6460475c9c5daa11ef979426960de9581ed9906",
+    "future_calendar": "1660706e019c7b7b597e111e85ad8bd9c6b10ad6aeb74833590538fff57df4f3"
+  },
+  "input_file": "/Users/emily/Desktop/TwinLabs-Forecast/experiments/outputs/jan2026/requests.jsonl",
+  "guardrail": "Hidden future actuals NEVER read in prepare or run"
+}
