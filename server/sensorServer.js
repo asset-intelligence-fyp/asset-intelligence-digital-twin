@@ -10,6 +10,7 @@ import {execFile} from 'node:child_process';
 import {createLatencyMetrics} from './latencyMetrics.js';
 import {registerRoomAssistant} from './roomAssistant.js';
 import {registerE8AMonitoring} from './e8aMonitoring.js';
+import {createE8AFiveMinuteHistory} from './e8aHistoryRollup.js';
 import cors from 'cors';import dotenv from 'dotenv';import pg from 'pg';
 import path from 'node:path';import fs from 'node:fs';import {fileURLToPath} from 'node:url';
 import {registry,normalizeReadings} from './sensorContract.js';
@@ -25,6 +26,7 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
  registerSimulationControls(app);
  const clients=new Map(),received=new Map(),completed=new Map(),ring=[];
  const streamEpoch=randomUUID();let eventSequence=0,memory=[],lastSource=null,activeReplay=pool?undefined:null,ingestion=Promise.resolve();
+ const llmFiveMinuteHistory=createE8AFiveMinuteHistory({retentionDays:7});
  const latency=createLatencyMetrics({storage:pool?'postgresql':'temporary_memory'});latency.routes(app);
  const send=(res,text)=>{if(res.destroyed)return;try{if(!res.write(text)){res.end();clients.delete(res)}}catch{clients.delete(res)}};
  const control=(name,data)=>{for(const [res] of clients)send(res,`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)};
@@ -103,6 +105,9 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
    }
    const changed=replay!==activeReplay;
    if(changed){activeReplay=replay;received.clear();ring.length=0;control('source-reset',{replay_id:replay})}
+   // Preserve a compact, causal history for E8-A without modifying the raw
+   // dashboard, SSE, rule-alert, or PostgreSQL ingestion paths.
+   llmFiveMinuteHistory.observe(batch,replay);
    lastSource={simulation,name:req.body.producer||'external_simulator_unverified',replay_id:replay,dataset:req.body.dataset||null,sequence:req.body.sequence??null,source_sequence:req.body.source_sequence??null,dataset_timestamp:req.body.dataset_timestamp??batch[0]?.timestamp,dataset_sampling_minutes:req.body.dataset_sampling_minutes??null,release_interval_seconds:req.body.release_interval_seconds??null,generated_at_utc:req.body.generated_at_utc??null,received_at_utc:new Date(receivedAt).toISOString()};
    latency.commit(trace,batch);
    for(const row of batch){row.replay_id=replay;if(trace)row.trace={trace_id:trace.trace_id,batch_size:batch.length};received.set(row.point_code,new Date(receivedAt).toISOString())}
@@ -138,7 +143,13 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
   try{const event=await alerts.acknowledge(pool,id,status);if(!event)return res.status(404).json({error:'Alert not found'});control('alert',event);res.json(event)}catch{res.status(503).json({error:'Unable to save acknowledgement'})}
  });
  const e8a=registerE8AMonitoring(app,{
-  getHistory:codes=>historyFor(codes),
+  getHistory:async codes=>{
+   // Recover what the backend still has (including PostgreSQL after restart),
+   // then reuse 5-minute observations retained across raw-buffer truncations.
+   const raw=await historyFor(codes);
+   llmFiveMinuteHistory.observe(raw,activeReplay);
+   return llmFiveMinuteHistory.read(codes,activeReplay);
+  },
   getSource:()=>lastSource||{replay_id:activeReplay}
  });
  registerBuildingAssistant(app,{
