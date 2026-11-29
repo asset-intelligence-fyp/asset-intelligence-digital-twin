@@ -1,6 +1,6 @@
 """Offline E8-A website adapter tests: no Ollama, DuckDB, or labels needed."""
 import unittest
-from llm_service.e8a_website import normalise_e8a_request
+from llm_service.e8a_website import normalise_e8a_request, source_reading_metadata
 
 POINTS = [
     {"code": "TEMP-L03-OPEN-01", "assetId": "L03-OPEN", "sensorType": "temperature"},
@@ -31,6 +31,17 @@ class E8AWebsiteAdapterTests(unittest.TestCase):
         self.assertEqual([r[3] for r in focused], [24.2, 25.6])
         self.assertEqual(len(rows), 3)
         self.assertTrue(all(t.tzinfo is None for t, _, _, _ in rows))
+
+    def test_source_metadata_reports_actual_current_value_and_sparse_history(self):
+        rows, sensor_id, at, _ = normalise_e8a_request(self.request)
+        meta = source_reading_metadata(rows, sensor_id, at)
+        self.assertEqual(meta['latest_observation'], {
+            'sensor_id': sensor_id, 'timestamp': at, 'value': 25.6,
+            'source': 'simulated_http_history'})
+        self.assertEqual(meta['history_coverage']['target_buckets_1h'], 2)
+        self.assertEqual(meta['history_coverage']['target_buckets_3h'], 2)
+        self.assertEqual(meta['history_coverage']['target_buckets_24h'], 2)
+        self.assertTrue(meta['history_coverage']['missing_intervals_not_filled'])
 
     def test_truth_labels_cannot_enter_retriever(self):
         self.request["history"][0]["ground_truth"] = True
