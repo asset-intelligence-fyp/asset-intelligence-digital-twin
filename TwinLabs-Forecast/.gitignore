@@ -1,0 +1,35 @@
+# LLM model weights
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Model caches
+.cache/
+.cache/huggingface/
+.ollama/
+
+# Python environments
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+
+# Node.js dependencies
+node_modules/
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# macOS files
+.DS_Store
+
+# Logs and temporary files
+*.log
+tmp/
+
