@@ -94,10 +94,44 @@ def normalise_e8a_request(request):
     return result, target, target_at.strftime('%Y-%m-%dT%H:%M:%SZ'), as_of.isoformat()
 
 
+
+def source_reading_metadata(rows, sensor_id, as_of):
+    """Facts from the actual readings inserted into this request's DuckDB.
+
+    These are calculated in Python and NOT supplied by the language model.
+    Reporting counts for reference windows makes sparse history auditable.
+    """
+    from datetime import timedelta
+    cutoff = _utc(as_of).replace(tzinfo=None)
+    observed = sorted((r for r in rows if r[1] == sensor_id and r[0] <= cutoff),
+                      key=lambda r: r[0])
+    if not observed or observed[-1][0] != cutoff:
+        raise ValueError('Target reading not present at the selected 5-minute cutoff')
+    last = observed[-1]
+    coverage = {
+        'target_buckets_1h': sum(cutoff - timedelta(hours=1) <= r[0] <= cutoff for r in observed),
+        'target_buckets_3h': sum(cutoff - timedelta(hours=3) <= r[0] <= cutoff for r in observed),
+        'target_buckets_24h': sum(cutoff - timedelta(hours=24) <= r[0] <= cutoff for r in observed),
+        'target_history_span_minutes': round((cutoff - observed[0][0]).total_seconds() / 60, 1),
+        'reference_5min_bucket_counts': {'1h': 13, '3h': 37, '24h': 289},
+        'missing_intervals_not_filled': True,
+    }
+    return {
+        'latest_observation': {
+            'sensor_id': sensor_id,
+            'timestamp': as_of,
+            'value': last[3],
+            'source': 'simulated_http_history',
+        },
+        'history_coverage': coverage,
+    }
+
+
 def analyse_e8a_website(request, model='qwen3:1.7b', max_rounds=2):
     if model != 'qwen3:1.7b':
         raise ValueError('This website integration uses the E8-A Qwen3 1.7B research model')
     rows, target, at, requested_cutoff = normalise_e8a_request(request)
+    source_metadata = source_reading_metadata(rows, target, at)
     # Imports are delayed deliberately: the site's existing Qwen bridge and
     # non-AI functionality must still start if E8-A dependencies are missing.
     import duckdb
@@ -120,6 +154,7 @@ def analyse_e8a_website(request, model='qwen3:1.7b', max_rounds=2):
         'workflow': 'E8-A', 'model': model, 'source': 'synthetic_http_telemetry',
         'aggregation': 'last_observed_value_per_UTC_5_minute_bucket',
         'sensor_id': target, 'as_of': at, 'requested_cutoff': requested_cutoff,
+        **source_metadata,
         'source_observation_count': len(rows), 'screening_status': decision['screening_status'],
         'screening': decision['screening'],
         'verified_status': decision['verified_status'],

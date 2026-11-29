@@ -5,6 +5,12 @@ export type E8AAssessment='verified_anomaly'|'verified_suspect'|'verified_normal
 export interface E8AResult{
  workflow:'E8-A';point_code:string;sensor_id:string;location:string;sensor_type:string;unit:string;
  as_of:string;screening_status:E8AClass;verified_status:E8AClass;evidence_status:string;
+ source_payload_sha256?:string;source_input_attested?:boolean;
+ source_input_status?:'same_source_bucket'|'newer_source_bucket_available';
+ latest_observation?:{sensor_id:string;timestamp:string;value:number;source:string};
+ history_coverage?:{target_buckets_1h:number;target_buckets_3h:number;
+  target_buckets_24h:number;target_history_span_minutes:number;
+  missing_intervals_not_filled:boolean};
  assessment:E8AAssessment; evaluated_at:string;replay_id:string|null;source_observation_count:number;
  screening?:{explanation?:string;confidence?:number;anomaly_type?:string};
  verification?:{explanation?:string;evidence_ids?:string[]};

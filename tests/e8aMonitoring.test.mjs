@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {createE8AMonitor,fiveMinuteObservedRows,e8aAssessment} from '../server/e8aMonitoring.js';
 import {scopedE8A,e8aEvidenceFacts,e8aNarrative} from '../server/e8aAssistant.js';
@@ -47,6 +48,11 @@ test('E8-A automatic monitor evaluates sequentially and preserves both result ch
    assert.ok(input.history.every(p=>p.timestamp<=stamp));
    return {ok:true,json:async()=>({workflow:'E8-A',sensor_id:input.sensor_id,
     as_of:'2026-11-24T01:20:00Z',
+    source_payload_sha256:createHash('sha256').update(args.body).digest('hex'),
+    source_observation_count:input.history.length,
+    latest_observation:{sensor_id:input.sensor_id,timestamp:'2026-11-24T01:20:00Z',
+      value:26,source:'simulated_http_history'},
+    history_coverage:{target_buckets_1h:2,target_buckets_3h:2,target_buckets_24h:2},
     screening_status:'suspect',verified_status:'unknown',
     evidence_status:'missing_current_comparison',
     screening:{explanation:'Initial review needs checking'},
@@ -65,6 +71,9 @@ test('E8-A automatic monitor evaluates sequentially and preserves both result ch
  assert.equal(state.results.length,1);
  assert.equal(state.results[0].assessment,'screening_needs_review');
  assert.equal(state.results[0].verified_status,'unknown');
+ assert.equal(state.results[0].source_input_attested,true);
+ assert.equal(state.results[0].latest_observation.value,26);
+ assert.equal(state.results[0].history_coverage.target_buckets_3h,2);
  assert.equal(inferences,1);
  assert.ok(queries>=2);
  await monitor.tick();
@@ -85,4 +94,28 @@ test('assistant only uses causal, same-replay E8-A outputs and distinguishes gro
  assert.match(e8aNarrative(response,chosen),/unknown \(review required\)/);
  assert.match(e8aNarrative({connected:false},[]),/unavailable/);
  assert.match(e8aNarrative({connected:true},[]),/not yet completed/);
+});
+
+test('mismatched worker sensor evidence is never published as a verified result',async()=>{
+ const onCall=async(url,args={})=>{
+  if(url.endsWith('/health'))return {ok:true,json:async()=>({dependencies_ready:true})};
+  if(url.endsWith('/api/tags'))return {ok:true,json:async()=>({models:[{name:'qwen3:1.7b'}]})};
+  if(url.endsWith('/detect')){
+   const input=JSON.parse(args.body);
+   return {ok:true,json:async()=>({workflow:'E8-A',sensor_id:input.sensor_id,
+    screening_status:'anomaly',verified_status:'anomaly',evidence_status:'grounded',
+    source_payload_sha256:'0'.repeat(64),
+    source_observation_count:input.history.length,
+    latest_observation:{sensor_id:input.sensor_id,timestamp:'2026-11-24T01:20:00Z',value:26},
+    history_coverage:{target_buckets_1h:1,target_buckets_3h:1,target_buckets_24h:1}})};
+  }
+  throw Error('unexpected fetch');
+ };
+ const monitor=createE8AMonitor({
+  getHistory:async()=>rows.filter(r=>r.timestamp<=stamp),
+  getSource:()=>({replay_id:'run-1'}),fetchImpl:onCall,now:()=>cutoff+30_000});
+ await monitor.tick();
+ const state=monitor.state();
+ assert.equal(state.results.length,0);
+ assert.match(state.error,/source evidence mismatch/);
 });

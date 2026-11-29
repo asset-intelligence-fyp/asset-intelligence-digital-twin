@@ -7,6 +7,7 @@ Never exposes source-history ingestion or model execution to the LAN directly.
 from __future__ import annotations
 import argparse
 import importlib.util
+import hashlib
 import json
 import os
 import sys
@@ -72,11 +73,15 @@ def main():
                     size = 0
                 if not 0 < size < 1200000:
                     return self.respond(413, {'error': 'Invalid E8-A payload size'})
-                body = json.loads(self.rfile.read(size))
+                raw_body = self.rfile.read(size)
+                body = json.loads(raw_body)
                 if not isinstance(body, dict):
                     return self.respond(400, {'error': 'Expected a request object'})
                 from llm_service.e8a_website import analyse_e8a_website
-                self.respond(200, analyse_e8a_website(body, model='qwen3:1.7b', max_rounds=2))
+                result = analyse_e8a_website(body, model='qwen3:1.7b', max_rounds=2)
+                # Hash exact raw request bytes before responding; the LLM cannot author it.
+                result['source_payload_sha256'] = hashlib.sha256(raw_body).hexdigest()
+                self.respond(200, result)
             except (TypeError, ValueError, KeyError) as exc:
                 self.respond(400, {'error': str(exc)[:300]})
             except Exception as exc:

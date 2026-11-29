@@ -43,6 +43,15 @@ export function E8AMonitoringPanel({compact=false,onFocus,onViewAll,onAssistant}
        r.verification?.explanation||'Grounded evidence returned.':
        'Insufficient or ungrounded evidence; the initial screening is retained for human review.'}</p>
       <small>Evidence: {r.evidence_status} · {r.source_observation_count} five-minute observed samples · {r.elapsed_seconds??'—'}s processing</small>
+      <p><b>Evaluated observation:</b> {r.latest_observation&&Number.isFinite(r.latest_observation.value)?
+       `${r.latest_observation.value.toLocaleString(undefined,{maximumFractionDigits:4})} ${p?.unit||r.unit||''}`:
+       'No source-attested value available'}
+       {' · '}{r.source_input_attested?'Matches request sent from backend':'Not source-attested'}
+       {r.source_input_status==='newer_source_bucket_available'?' · Newer simulator reading available':''}</p>
+      {r.history_coverage&&<small>Target history: {r.history_coverage.target_buckets_3h}/37 expected five-minute buckets in previous 3 hours
+       {r.history_coverage.target_buckets_3h<37?' · Incomplete 3-hour reference':''}
+       {' · '}24-hour buckets: {r.history_coverage.target_buckets_24h}/289
+      </small>}
       <details><summary>Retrieval trace and validation</summary>
        <p>Tools: {(r.trace||[]).map(x=>x.tool).filter(Boolean).join(' → ')||'No optional tools'}</p>
        <p>Numerically grounded comparisons: {(r.validation?.validated_comparisons||[]).filter(x=>x.valid).length}</p>
