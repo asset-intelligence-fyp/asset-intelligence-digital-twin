@@ -36,7 +36,9 @@ The hybrid generator's default time step is **5 simulated seconds**, with 18 poi
 
 The model can therefore lack the 3-hour, 24-hour and multi-day historical references even though the source is updating rapidly. The history-coverage fields identify this rather than pretending that the absent reference exists.
 
-**Recommended next engineering task:** Add a separate persisted, source-time-indexed five-minute history/rollup for the E8-A and future E8-B retrievers, preserving exact last observed value and the number of source observations in each bucket. Keep the fast five-second feed for the animated dashboard. Do not interpolate missing buckets or use future information. Include replay ID and source timestamp in the rollup's primary key.
+**Implemented in this PR:** A separate E8-A-only seven-day in-process five-minute rollup retains last observed source values by active replay, sensor code and UTC source bucket. It does not alter dashboard animation, automatic rule alerts, raw PostgreSQL rows or SSE. It remains causal and never interpolates missing readings. This substantially extends **available** history during a continuous run, but does not invent past readings at startup.
+
+**Remaining engineering task:** Persist five-minute rollups in PostgreSQL to recover full 24-hour and multi-week history after server restarts; the in-process rollup is intentionally lost on restart. Do not interpolate missing buckets or use future observations. Include replay ID, sensor ID and source bucket in the persistence key.
 
 ## Dataset findings and fixes
 
@@ -57,7 +59,7 @@ These figures indicate a structurally consistent dataset; they **do not** establ
 - Separate development and final test simulations by **new seeds, periods and fault episodes**. The already examined 480 E7/E8-A examples are not an untouched holdout for E8-B.
 - Use both an event-enriched benchmark and a continuous normal operation stream. Report end-to-end recall, precision, coverage, event recall/delay and false alerts per sensor-day. Do not reward `unknown` as a correct normal classification.
 
-## Planned accuracy improvement after source verification
+## Planned accuracy improvement after source verification and time-series retention
 
 Measure a **context-aware robust baseline** on development data, using sensor- and room-specific historical references conditioned on time-of-day, occupancy, HVAC and outdoor weather. Use deterministic calculations for deltas, persistence and reference-band comparisons; use the LLM for deciding which evidence to request and for explaining a candidate, not for inventing numerical values or declaring a definite equipment fault from a small variation.
 
