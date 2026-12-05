@@ -52,13 +52,16 @@ function WelcomePage(){
 
 // Only the ordinary root URL becomes the welcome page. Existing presentation
 // and invitation URLs are preserved. Enter/back/forward use browser history.
-export function WelcomeGate({dashboard,presentation}:{dashboard:ReactNode;presentation:ReactNode}){
+export function WelcomeGate({dashboard,presentation,forceDashboard=false}:{dashboard:ReactNode;presentation:ReactNode;forceDashboard?:boolean}){
  const [hash,setHash]=useState(()=>window.location.hash);
  useEffect(()=>{
   const changed=()=>setHash(window.location.hash);
   window.addEventListener('hashchange',changed);
   return()=>window.removeEventListener('hashchange',changed);
  },[]);
+ // Prevent browser history, direct hashes and welcome navigation from escaping an admin session.
+ useEffect(()=>{if(forceDashboard&&hash!=='#admin')window.location.replace('#admin')},[forceDashboard,hash]);
+ if(forceDashboard)return <>{dashboard}</>;
  if(hash==='#presentation')return <>{presentation}</>;
  if(hash==='#welcome')return <WelcomePage/>;
  if(hash||new URLSearchParams(window.location.search).has('invite'))return <>{dashboard}</>;

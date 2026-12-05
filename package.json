@@ -34,6 +34,9 @@
     "test:invitation-email": "node --test tests/invitationEmail.test.mjs",
     "test:admin:step-up": "node --test tests/adminStepUp.test.mjs",
     "admin:db:check": "node scripts/check-admin.mjs",
+    "test:multifloor": "node --test tests/multifloorScope.test.mjs && python3 -m unittest discover -s tests -p 'test_multifloor_simulator.py' -v",
+    "db:multifloor:check": "node scripts/sync-multifloor.mjs",
+    "db:multifloor:apply": "node scripts/sync-multifloor.mjs --apply",
     "test:e8a": "node --test tests/e8aMonitoring.test.mjs && python3 -m unittest discover -s tests -p 'test_e8a*.py' -v"
   },
   "dependencies": {

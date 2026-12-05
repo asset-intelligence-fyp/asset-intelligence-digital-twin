@@ -80,12 +80,12 @@ export function registerRoomAssistant(app,{getHistory,fetchImpl=fetch,evaluation
    const rows=source==='http'?await getHistory(points.map(p=>p.code)):snapshot;
    if(!Array.isArray(rows)||rows.length>18000)return replyError(res,400,'Invalid room history');
    const history=rows.filter(r=>r&&codes.has(r.point_code)&&typeof r.value==='number'&&Number.isFinite(r.value)&&
-       typeof r.timestamp==='string'&&Number.isFinite(Date.parse(r.timestamp))&&Date.parse(r.timestamp)<=cutoff);
+       (typeof r.timestamp==='string'||r.timestamp instanceof Date)&&Number.isFinite(Date.parse(r.timestamp))&&Date.parse(r.timestamp)<=cutoff);
    if(!history.length)return replyError(res,400,'No readings at this cutoff; wait for simulator data.');
    const response=await fetchImpl(bridge()+'/ask',{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(180000),
     body:JSON.stringify({config:config(),request:{question:question.trim(),room_id:points[0].simulatorRoomId,
-      room_name:points[0].locationLabel,source,as_of,points,history}})
+      room_name:`${points[0].floor.replaceAll('_',' ')} · ${points[0].locationLabel}`,bim_floor:points[0].floor,bim_location_code:points[0].assetId,source,as_of,points,history}})
    });
    const data=await response.json();
    res.status(response.status).json(data);
@@ -109,7 +109,7 @@ export function registerRoomAssistant(app,{getHistory,fetchImpl=fetch,evaluation
    const raw=await getHistory([point.code]);
    if(!Array.isArray(raw))return replyError(res,503,'Sensor history unavailable');
    const history=raw.filter(r=>r&&r.point_code===point.code&&typeof r.value==='number'&&Number.isFinite(r.value)&&
-       typeof r.timestamp==='string'&&Number.isFinite(Date.parse(r.timestamp))&&Date.parse(r.timestamp)<=cutoff).slice(-18000);
+       (typeof r.timestamp==='string'||r.timestamp instanceof Date)&&Number.isFinite(Date.parse(r.timestamp))&&Date.parse(r.timestamp)<=cutoff).slice(-18000);
    const response=await fetchImpl(bridge()+'/predict',{
     method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(180000),
     body:JSON.stringify({config:config(),request:{point,room_id:point.simulatorRoomId,

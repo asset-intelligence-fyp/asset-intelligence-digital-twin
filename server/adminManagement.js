@@ -82,6 +82,8 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
   const code=req.params.code,b=req.body||{};
   const allowed=['location_code','measurement_type','unit'];
   const changes=allowed.filter(k=>Object.hasOwn(b,k));
+  const canonical=registry.find(p=>p.code===code);
+  if(canonical&&((Object.hasOwn(b,'location_code')&&b.location_code!==canonical.assetId)||(Object.hasOwn(b,'measurement_type')&&b.measurement_type!==canonical.sensorType)||(Object.hasOwn(b,'unit')&&b.unit!==canonical.unit)))return res.status(409).json({error:'Built-in sensor mapping, measurement type and unit are registry-controlled. Edit custom sensors only.'});
   const hasPlacement=Object.hasOwn(b,'viewer_placement');
   if(hasPlacement&&fixed.has(code))return res.status(409).json({error:'Built-in BIM sensors cannot be relocated.'});
   if(!changes.length&&!hasPlacement)return res.status(400).json({error:'No editable sensor fields supplied.'});
@@ -157,10 +159,11 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
  }));
  app.get('/api/admin/manage/alerts',requireAdmin,safe(async(req,res)=>{
   if(!enabled(pool,schema,res))return;
-  const r=await pool.query(`SELECT a.alert_id,a.point_code,a.alert_type,a.message,a.triggered_at,a.resolved_at,
+  const r=await pool.query(`SELECT a.alert_id,a.point_code,r.ifc_sensor_id,r.floor_level,a.alert_type,a.message,a.triggered_at,a.resolved_at,
     a.detector,s.severity_name,t.status_name
     FROM digital_twin.alerts a JOIN digital_twin.alert_severity s ON s.alert_severity_id=a.alert_severity_id
     JOIN digital_twin.alert_status t ON t.alert_status_id=a.alert_status_id
+    LEFT JOIN digital_twin.sensor_registry r ON r.point_code=a.point_code
     ORDER BY a.triggered_at DESC,a.alert_id DESC LIMIT 200`);
   res.json({rows:r.rows});
  }));
@@ -335,8 +338,9 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
   if(!enabled(pool,schema,res))return;
   const r=await pool.query(`SELECT m.maintenance_id,m.location_code,m.point_code,m.event_type,m.event_date,
     m.description,m.maintenance_status,m.performed_by,m.created_at,m.viewer_anchor,
-    l.display_name
+    l.display_name,l.floor_level,r.ifc_sensor_id
     FROM digital_twin.maintenance_events m JOIN digital_twin.monitoring_locations l USING(location_code)
+    LEFT JOIN digital_twin.sensor_registry r ON r.point_code=m.point_code
     ORDER BY m.event_date DESC,m.maintenance_id DESC LIMIT 250`);
   res.json({rows:r.rows});
  }));

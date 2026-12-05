@@ -1,0 +1,158 @@
+{
+  "source": "Confirmed user-supplied BIM sensor schedule",
+  "bim_sensors": [
+    {
+      "sensor_id": "L02-OPEN-TEMP-01",
+      "location_code": "L02-OPEN",
+      "floor_level": "Level_02",
+      "sensor_type": "temperature",
+      "legacy_sensor_id": "TEMP-L03-OPEN-01",
+      "legacy_zone_id": "L03-OPEN-01"
+    },
+    {
+      "sensor_id": "L02-OPEN-HUM-01",
+      "location_code": "L02-OPEN",
+      "floor_level": "Level_02",
+      "sensor_type": "humidity",
+      "legacy_sensor_id": "RH-L03-OPEN-01",
+      "legacy_zone_id": "L03-OPEN-01"
+    },
+    {
+      "sensor_id": "L02-OPEN-CO2-01",
+      "location_code": "L02-OPEN",
+      "floor_level": "Level_02",
+      "sensor_type": "co2",
+      "legacy_sensor_id": "CO2-L03-OPEN-01",
+      "legacy_zone_id": "L03-OPEN-01"
+    },
+    {
+      "sensor_id": "L02-OPEN-OCC-01",
+      "location_code": "L02-OPEN",
+      "floor_level": "Level_02",
+      "sensor_type": "occupancy",
+      "legacy_sensor_id": "PIR-L03-OPEN-01",
+      "legacy_zone_id": "L03-OPEN-01"
+    },
+    {
+      "sensor_id": "L02-OPEN-LIGHT-01",
+      "location_code": "L02-OPEN",
+      "floor_level": "Level_02",
+      "sensor_type": "light",
+      "legacy_sensor_id": "LUX-L03-OPEN-01",
+      "legacy_zone_id": "L03-OPEN-01"
+    },
+    {
+      "sensor_id": "L03-MEET-TEMP-01",
+      "location_code": "L03-MEET",
+      "floor_level": "Level_03",
+      "sensor_type": "temperature",
+      "legacy_sensor_id": "TEMP-L03-MEET-01",
+      "legacy_zone_id": "L03-MEET-01"
+    },
+    {
+      "sensor_id": "L03-MEET-HUM-01",
+      "location_code": "L03-MEET",
+      "floor_level": "Level_03",
+      "sensor_type": "humidity",
+      "legacy_sensor_id": "RH-L03-MEET-01",
+      "legacy_zone_id": "L03-MEET-01"
+    },
+    {
+      "sensor_id": "L03-MEET-CO2-01",
+      "location_code": "L03-MEET",
+      "floor_level": "Level_03",
+      "sensor_type": "co2",
+      "legacy_sensor_id": "CO2-L03-MEET-01",
+      "legacy_zone_id": "L03-MEET-01"
+    },
+    {
+      "sensor_id": "L03-MEET-OCC-01",
+      "location_code": "L03-MEET",
+      "floor_level": "Level_03",
+      "sensor_type": "occupancy",
+      "legacy_sensor_id": "PIR-L03-MEET-01",
+      "legacy_zone_id": "L03-MEET-01"
+    },
+    {
+      "sensor_id": "L03-MEET-LIGHT-01",
+      "location_code": "L03-MEET",
+      "floor_level": "Level_03",
+      "sensor_type": "light",
+      "legacy_sensor_id": "LUX-L03-MEET-01",
+      "legacy_zone_id": "L03-MEET-01"
+    },
+    {
+      "sensor_id": "L04-WC-OCC-01",
+      "location_code": "L04-WC",
+      "floor_level": "Level_04",
+      "sensor_type": "occupancy",
+      "legacy_sensor_id": "PIR-L03-WC-01",
+      "legacy_zone_id": "L03-WC-01"
+    },
+    {
+      "sensor_id": "L04-WC-LIGHT-01",
+      "location_code": "L04-WC",
+      "floor_level": "Level_04",
+      "sensor_type": "light",
+      "legacy_sensor_id": "LUX-L03-WC-01",
+      "legacy_zone_id": "L03-WC-01"
+    },
+    {
+      "sensor_id": "L04-WC-HUM-01",
+      "location_code": "L04-WC",
+      "floor_level": "Level_04",
+      "sensor_type": "humidity",
+      "legacy_sensor_id": "RH-L03-WC-01",
+      "legacy_zone_id": "L03-WC-01"
+    },
+    {
+      "sensor_id": "L04-WC-LEAK-01",
+      "location_code": "L04-WC",
+      "floor_level": "Level_04",
+      "sensor_type": "water_leakage",
+      "legacy_sensor_id": "LEAK-L03-WC-01",
+      "legacy_zone_id": "L03-WC-01"
+    },
+    {
+      "sensor_id": "L04-CLEAN-OCC-01",
+      "location_code": "L04-CLEAN",
+      "floor_level": "Level_04",
+      "sensor_type": "occupancy",
+      "legacy_sensor_id": "PIR-L03-CLEAN-01",
+      "legacy_zone_id": "L03-CLEAN-01"
+    },
+    {
+      "sensor_id": "L04-CLEAN-LIGHT-01",
+      "location_code": "L04-CLEAN",
+      "floor_level": "Level_04",
+      "sensor_type": "light",
+      "legacy_sensor_id": "LUX-L03-CLEAN-01",
+      "legacy_zone_id": "L03-CLEAN-01"
+    },
+    {
+      "sensor_id": "L04-CLEAN-LEAK-01",
+      "location_code": "L04-CLEAN",
+      "floor_level": "Level_04",
+      "sensor_type": "water_leakage",
+      "legacy_sensor_id": "LEAK-L03-CLEAN-01",
+      "legacy_zone_id": "L03-CLEAN-01"
+    },
+    {
+      "sensor_id": "L05-ELEC-POWER-01",
+      "location_code": "L05-ELEC",
+      "floor_level": "Level_05",
+      "sensor_type": "power",
+      "legacy_sensor_id": "PWR-L03-PWR-POINT-01",
+      "legacy_zone_id": "L03-PWR-POINT-01"
+    }
+  ],
+  "external_rain": {
+    "rain_sensor_id": "RAIN-EXT-01",
+    "location_code": "EXT-01",
+    "floor_level": null,
+    "spatial_scope": "external",
+    "ifc_linked": false,
+    "unit": "mm/h"
+  },
+  "inventory_warning": "BOX-L04-002 appears twice in the supplied schedule. No BIM Asset_ID is renamed; verify the intended replacement in the authoring model."
+}

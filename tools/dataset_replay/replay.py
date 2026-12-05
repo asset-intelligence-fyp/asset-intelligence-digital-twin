@@ -72,7 +72,7 @@ class Dataset:
                     if (value is None)!=(quality=='missing'):raise ValueError('Missing flag/value mismatch')
                     if point['unit']=='binary' and value is not None and value not in (0,1):raise ValueError('Non-binary source value')
                     seen.add(row['sensor_id']);original_created=row.get('generated_at_utc')
-                    converted.append({'sensor_id':row['sensor_id'],'room_id':row['room_id'],'sensor_type':row['sensor_type'],'value':value,'unit':row['unit'],'timestamp':row['timestamp'],'quality_flag':'missing' if value is None else 'ok'})
+                    converted.append({'sensor_id':row['sensor_id'],'room_id':row['room_id'],'simulator_room_id':row['room_id'],'location_code':point['assetId'],'floor_level':point['floor'],'ifc_sensor_id':point['ifcSensorId'],'ifc_global_id':point['guid'],'sensor_type':row['sensor_type'],'value':value,'unit':row['unit'],'timestamp':row['timestamp'],'quality_flag':'missing' if value is None else 'ok'})
                 if len(converted)!=18 or seen!=set(mapping):raise ValueError('Incomplete 18-point source batch')
                 yield {'source_sequence':int(key[1]),'dataset_timestamp':key[0],'dataset_created_at_utc':original_created,'readings':converted}
 

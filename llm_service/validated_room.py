@@ -183,6 +183,7 @@ def build_evidence(request, reference_path=''):
         vals = [v for _, v in current]
         fact = {
             'sensor_id': code, 'ifc_sensor_id': point.get('ifcSensorId'),
+            'bim_floor': point.get('floor'), 'bim_location_code': point.get('assetId'),
             'sensor_type': point['sensorType'], 'unit': point.get('unit'),
             'count': len(vals), 'average': rounded(statistics.mean(vals)),
             'minimum': rounded(min(vals)), 'maximum': rounded(max(vals)),
@@ -219,10 +220,11 @@ def build_evidence(request, reference_path=''):
     focus = choose_focus(facts, str(request.get('question', '')))
     return {
         'room_id': room, 'room_name': request.get('room_name'),
+        'bim_floor': points[0].get('floor'), 'bim_location_code': points[0].get('assetId'),
         'as_of': cutoff.isoformat(), 'window_start': window_start.isoformat(),
         'observation_source': source,
         'source_trust': 'server_postgresql_or_memory' if source == 'http' else 'browser_supplied_synthetic_snapshot',
-        'mapping_notice': 'IFC room/sensor associations are demonstration aliases, not verified physical device locations.',
+        'mapping_notice': 'Use explicit BIM floor/location fields, not the legacy L03 identifier. IFC associations are synthetic demonstration aliases, not verified physical device locations.',
         'synthetic_data': True, 'sensors': facts, 'focus_sensor_id': focus['sensor_id'],
         'historical_reference_available': any(f['historical_median'] is not None for f in facts),
         'rule_alert': any(f['rule_alert'] is True for f in facts),

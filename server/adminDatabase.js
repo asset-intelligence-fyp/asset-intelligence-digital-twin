@@ -1,4 +1,5 @@
 import {requireAdmin} from './adminAuth.js';
+import {externalRain} from './externalWeather.js';
 
 const LEGACY_TABLES = Object.freeze({
   locations:'twin18.monitoring_locations',
@@ -41,7 +42,7 @@ export function registerAdminDatabase(app,pool,activeSchema='twin18') {
         const h=await pool.query("SELECT hypertable_schema,hypertable_name FROM timescaledb_information.hypertables WHERE hypertable_schema=$1",[schema]);
         hypertables=h.rows;
       }
-      res.json({database:db.rows[0],active_schema:schema,available_views:Object.keys(TABLES),tables:tables.rows.map(r=>r.table_name),timescaledb:{installed:ext.rowCount>0,version:ext.rows[0]?.extversion||null,hypertables}});
+      res.json({database:db.rows[0],active_schema:schema,available_views:[...Object.keys(TABLES),...(tables.rows.some(r=>r.table_name==='simulation_context_history')?['external_weather']:[])],tables:tables.rows.map(r=>r.table_name),timescaledb:{installed:ext.rowCount>0,version:ext.rows[0]?.extversion||null,hypertables}});
     } catch(e){errorJson(res,e);}
   });
   // Read-only, authenticated push channel. PostgreSQL emits one notification per
@@ -123,6 +124,18 @@ export function registerAdminDatabase(app,pool,activeSchema='twin18') {
       res.json({locations:locations.rows,sensor_types:types.rows.map(r=>r.measurement_type)});
     }catch(e){errorJson(res,e)}
   });
+  // Rain is stored in accepted synthetic weather context, not in the 18-point BIM registry.
+  app.get('/api/admin/database/external_weather',requireAdmin,async(req,res)=>{
+    if(!pool)return res.status(503).json({error:'Configure PostgreSQL first.'});
+    const offset=Math.max(0,Math.min(1000000,Number.parseInt(String(req.query.offset||'0'),10)||0));
+    try{
+      const present=await pool.query('SELECT to_regclass($1) AS name',[schema+'.simulation_context_history']);
+      if(!present.rows[0]?.name)return res.json({table:'external_weather',rows:[],offset,limit:LIMIT});
+      const {rows}=await pool.query(`SELECT reading_timestamp AS timestamp,replay_id,context->'weather'->'rainfall_mm_per_h' AS rainfall_mm_per_h,context->'weather'->>'mode' AS weather_mode FROM ${schema}.simulation_context_history WHERE jsonb_typeof(context->'weather'->'rainfall_mm_per_h')='number' ORDER BY reading_timestamp DESC,replay_id LIMIT $1 OFFSET $2`,[LIMIT,offset]);
+      res.setHeader('Cache-Control','no-store');
+      res.json({table:'external_weather',rows:rows.map(r=>({sensor_id:externalRain.rain_sensor_id,location_code:externalRain.location_code,floor:'External (no floor)',unit:externalRain.unit,...r,source:'synthetic weather context'})),offset,limit:LIMIT});
+    }catch(e){errorJson(res,e);}
+  });
   app.get('/api/admin/database/:table',requireAdmin,async(req,res)=>{
     if(!pool) return res.status(503).json({error:'Configure PostgreSQL first.'});
     const qualified=TABLES[req.params.table];
@@ -160,11 +173,12 @@ export function registerAdminDatabase(app,pool,activeSchema='twin18') {
         if(measurementType)where.push(`r.measurement_type=${bind(measurementType)}`);
         textSearch(['r.point_code','r.measurement_type','r.ifc_sensor_id']);
       }
-      if(table==='readings'||table==='ai_results'||table==='forecasts'){
+      if(table==='readings'||table==='ai_results'||table==='forecasts'||table==='alerts'){
         if(point)where.push(`r.point_code=${bind(point)}`);
-        if(location||building){
+        if(location||building||floor){
           from+=' JOIN digital_twin.sensor_registry sr ON sr.point_code=r.point_code';
           if(location)where.push(`sr.location_code=${bind(location)}`);
+          if(floor)where.push(`sr.floor_level=${bind(floor)}`);
           if(building){from+=' JOIN digital_twin.monitoring_locations l ON l.location_code=sr.location_code';where.push(`l.building_code=${bind(building)}`);}
         }
       }
@@ -181,7 +195,7 @@ export function registerAdminDatabase(app,pool,activeSchema='twin18') {
       }
       if(table==='maintenance'){
         if(location)where.push(`r.location_code=${bind(location)}`);
-        if(building){from+=' JOIN digital_twin.monitoring_locations l ON l.location_code=r.location_code';where.push(`l.building_code=${bind(building)}`);}
+        if(building||floor){from+=' JOIN digital_twin.monitoring_locations l ON l.location_code=r.location_code';if(building)where.push(`l.building_code=${bind(building)}`);if(floor)where.push(`l.floor_level=${bind(floor)}`);}
         if(status)where.push(`r.maintenance_status=${bind(status)}`);
       }
       if(table==='alerts'&&status)where.push(`r.alert_status_id IN (SELECT alert_status_id FROM digital_twin.alert_status WHERE status_name=${bind(status)})`);
@@ -193,7 +207,7 @@ export function registerAdminDatabase(app,pool,activeSchema='twin18') {
       // lookup uses the (point_code, reading_timestamp) readings index and
       // returns the latest stored observation, even when the simulator is offline.
       const columns=table==='sensors'
-        ? 'r.point_code, r.measurement_type, r.unit, r.location_code, latest.reading_value AS latest_value, latest.reading_timestamp AS latest_timestamp, latest.quality AS latest_quality'
+        ? 'r.point_code, r.measurement_type, r.unit, r.location_code, r.floor_level, r.ifc_sensor_id, latest.reading_value AS latest_value, latest.reading_timestamp AS latest_timestamp, latest.quality AS latest_quality'
         : 'r.*';
       const latestJoin=table==='sensors'
         ? ` LEFT JOIN LATERAL (

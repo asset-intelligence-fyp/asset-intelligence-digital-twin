@@ -1,3 +1,4 @@
+import {sensorDisplayId} from '../services/sensorIdentity';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Bot, MessageCircle, Send, X } from 'lucide-react';
 import { POINTS, useTwin } from '../services/twin';
@@ -98,7 +99,7 @@ export function AssistantPanel({ selectedCode }: { selectedCode?: string }) {
         <form className="ai-controls" onSubmit={e => void submit(e)}>
           <label>Sensor point
             <select aria-label="AI sensor point" value={point} onChange={e => setPoint(e.target.value)} disabled={pending}>
-              {POINTS.map(p => <option key={p.code} value={p.code}>{p.code} · {p.assetId}</option>)}
+              {POINTS.map(p => <option key={p.code} value={p.code}>{p.ifcSensorId || p.code} · {p.assetId}</option>)}
             </select>
           </label>
           <div className="ai-time-grid">
@@ -119,7 +120,7 @@ export function AssistantPanel({ selectedCode }: { selectedCode?: string }) {
         {error && <p className="ai-error" role="alert">{error}</p>}
         {result && <div className="ai-analysis" aria-live="polite">
           <div className={`ai-result-status ai-status-${result.status}`}><strong>{statusText[result.status] || result.status}</strong>
-            <span>{result.sensor_id} · {result.verified_evidence.operating_context.equipment_code}</span></div>
+            <span>{sensorDisplayId(result.sensor_id)} · {result.verified_evidence.operating_context.equipment_code}</span></div>
           <p className="ai-finding">{result.finding}</p>
           <div className="ai-metrics">
             <div><span>Readings</span><strong>{current?.count ?? '—'}</strong></div>

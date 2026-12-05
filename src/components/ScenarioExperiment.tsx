@@ -39,7 +39,7 @@ export function ScenarioExperiment(){
   <div className="panel-heading"><div><span className="eyebrow">SCENARIO EXPERIMENT WORKSPACE</span><h2>Prove what changes</h2><p>Run two isolated, paired one-hour simulations with the same seed, clock and calibration profile. Only the selected intervention differs.</p></div></div>
   <div className="experiment-setup">
    <label>Experiment <select value={scenario} onChange={e=>{setScenario(e.target.value as Scenario);setResult(null);const next={rain:'RH-L03-OPEN-01',busy:'CO2-L03-OPEN-01',holiday:'PWR-L03-PWR-POINT-01',ac_off:'TEMP-L03-OPEN-01',ventilation:'CO2-L03-MEET-01'};setCode(next[e.target.value as Scenario])}}>{scenarios.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-   <label>Sensor to compare <select value={code} onChange={e=>{setCode(e.target.value);setResult(null)}}>{POINTS.map(p=><option key={p.code} value={p.code}>{p.locationLabel} · {p.label}</option>)}</select></label>
+   <label>Sensor to compare <select value={code} onChange={e=>{setCode(e.target.value);setResult(null)}}>{POINTS.map(p=><option key={p.code} value={p.code}>{p.floor.replaceAll('_',' ')} · {p.locationLabel} · {p.label} · {p.ifcSensorId || p.code}</option>)}</select></label>
    <label>Reference date <input type="date" value={date} min="2023-01-01" max="2030-12-31" onChange={e=>setDate(e.target.value)}/></label>
    <label>Start time (MYT) <input type="time" value={hour} onChange={e=>setHour(e.target.value)}/></label>
   </div>

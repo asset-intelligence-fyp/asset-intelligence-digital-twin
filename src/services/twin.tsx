@@ -107,7 +107,20 @@ export function TwinProvider({children}:{children:ReactNode}){
   const accepted=batch.filter(x=>POINTS.some(p=>p.code===x.point_code)&&(Number.isFinite(x.value)||(x.value===null&&x.quality==='missing'))&&Boolean(x.timestamp));
   if(!accepted.length)return;
   setReadings(prev=>{const next={...prev};for(const row of accepted){const old=next[row.point_code];if(!old||Date.parse(row.timestamp)>Date.parse(old.timestamp)||(row.timestamp===old.timestamp&&row.trace))next[row.point_code]=row;}return next;});
-  setHistory(prev=>{const map=new Map(prev.map(r=>[r.point_code+'|'+r.timestamp,r]));for(const r of accepted)map.set(r.point_code+'|'+r.timestamp,r);return [...map.values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-30000)});
+  setHistory(prev=>{
+   // Normal live batches are strictly newer than the retained history.
+   // Sort/deduplicate only this small batch; preserve the original merge
+   // for bootstrap, replay, overlaps and out-of-order data.
+   const lastTime=prev.length?Date.parse(prev[prev.length-1].timestamp):NaN;
+   if(accepted.length<=128&&Number.isFinite(lastTime)&&accepted.every(r=>Date.parse(r.timestamp)>lastTime)){
+    const incoming=new Map(accepted.map(r=>[r.point_code+'|'+r.timestamp,r]));
+    const tail=[...incoming.values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+    return prev.slice(Math.max(0,prev.length+tail.length-30000)).concat(tail);
+   }
+   const map=new Map(prev.map(r=>[r.point_code+'|'+r.timestamp,r]));
+   for(const r of accepted)map.set(r.point_code+'|'+r.timestamp,r);
+   return [...map.values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-30000);
+  });
  },[]);
  useEffect(()=>{
   let active=true;

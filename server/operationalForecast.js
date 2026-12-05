@@ -1,4 +1,5 @@
 // Live synthetic forecasting; separate from the January benchmark. Read-only database access.
+import {registry} from './sensorContract.js';
 const metrics={temperature:{prefix:'TEMP',unit:'°C',min:15,max:42},co2:{prefix:'CO2',unit:'ppm',min:420,max:5000},humidity:{prefix:'RH',unit:'%RH',min:20,max:100},energy:{prefix:'PWR',unit:'kW',min:0,max:30}};
 const models=['qwen3:1.7b','qwen3:4b'];
 const tools=['get_sensor_history','calculate_trends','get_operational_context'];
@@ -10,17 +11,19 @@ const metricContext={
  humidity:['outdoor_humidity_pct','rainfall_mm_per_h','ac_on','outdoor_temp_c','headcount','day_type'],
  energy:['headcount','room_ac_states','ac_setpoint_c','ventilation_multiplier','outdoor_temp_c','solar_w_m2','day_type']
 };
-const guidance={co2:'Consider occupancy and ventilation together; zero current occupants does not guarantee an empty room in the future.',temperature:'Consider actual AC state, setpoint, outdoor temperature and occupancy. Setpoint is not the measured room temperature.',humidity:'Consider outdoor humidity, rain and actual AC state. Rain alone does not establish the indoor response.',energy:'Predict floor power in kW, considering floor occupancy and actual room AC states; energy is calculated separately.'};
+const guidance={co2:'Consider occupancy and ventilation together; zero current occupants does not guarantee an empty room in the future.',temperature:'Consider actual AC state, setpoint, outdoor temperature and occupancy. Setpoint is not the measured room temperature.',humidity:'Consider outdoor humidity, rain and actual AC state. Rain alone does not establish the indoor response.',energy:'Predict the legacy aggregate synthetic power proxy in kW, mapped to the Level 5 BIM marker, considering all simulated room occupancy and AC states. It is not a measured Level 5 load; energy is calculated separately.'};
 const round=(n,d=2)=>Number(n.toFixed(d));
 const finite=(n)=>typeof n==='number'&&Number.isFinite(n);
 const safe=(n)=>finite(n)?n:null;
-const select=(metric,room)=>{if(!Object.hasOwn(metrics,metric)||!['L03-MEET-01','L03-OPEN-01'].includes(room))throw Error('Select a supported metric and room');return metric==='energy'?'PWR-L03-PWR-POINT-01':`${metrics[metric].prefix}-${room}`;};
+const target=(metric,room)=>{if(!Object.hasOwn(metrics,metric))throw Error('Select a supported metric');const kind=metric==='energy'?'power':metric;const point=registry.find(p=>p.sensorType===kind&&(metric==='energy'||p.assetId===room||p.simulatorRoomId===room));if(!point)throw Error('No monitored '+kind+' sensor in the selected BIM location');return point;};
+const select=(metric,room)=>target(metric,room).code;
 function contextFor(c,room,metric){
  const h=c.simulated_headcounts||{},a=c.simulated_ac_states||{},w=c.weather||{},o=c.operation||{};
- const keys=['L03-OPEN-01','L03-MEET-01','L03-CLEAN-01','L03-WC-01'];
+ const keys=[...new Set(registry.filter(p=>p.sensorType==='occupancy').map(p=>p.simulatorRoomId))];
+ const alias=target(metric,room).simulatorRoomId;
  const floor=metric==='energy';
- return {headcount:floor?(keys.every(k=>finite(h[k]))?keys.reduce((s,k)=>s+h[k],0):null):safe(h[room]),
-  ac_on:floor?null:safe(a[room]),...(floor?{room_headcounts:Object.fromEntries(keys.map(k=>[k,safe(h[k])])),room_ac_states:Object.fromEntries(keys.map(k=>[k,safe(a[k])]))}:{}),
+ return {headcount:floor?(keys.every(k=>finite(h[k]))?keys.reduce((s,k)=>s+h[k],0):null):safe(h[alias]),
+  ac_on:floor?null:safe(a[alias]),...(floor?{room_headcounts:Object.fromEntries(keys.map(k=>[k,safe(h[k])])),room_ac_states:Object.fromEntries(keys.map(k=>[k,safe(a[k])]))}:{}),
   ventilation_multiplier:safe(o.ventilation),ac_setpoint_c:safe(o.setpoint_c),ac_mode:o.ac_mode??null,attendance_factor:safe(o.attendance_factor),
   outdoor_temp_c:safe(w.outdoor_temp_c),outdoor_humidity_pct:safe(w.outdoor_humidity_pct),rainfall_mm_per_h:safe(w.rainfall_mm_per_h),solar_w_m2:safe(w.solar_radiation_w_m2),day_type:c.calendar?.day_type??null};
 }
@@ -38,7 +41,7 @@ export function prepareSnapshot(raw,{metric,room,replay,cutoff}){
  }
  const current=observed.at(-1)||null;
  const contextReady=current&&current.context.headcount!==null&&current.context.ventilation_multiplier!==null&&(metric==='energy'?Object.values(current.context.room_ac_states).every(v=>v!==null):current.context.ac_on!==null);
- return {synthetic:true,replay_id:replay,cutoff:new Date(t).toISOString(),metric,room,point_code:select(metric,room),unit:m.unit,observed,current,ready:observed.length>=MIN_HISTORY&&!!contextReady,history_minutes:observed.length?round((t-Date.parse(observed[0].timestamp))/60000,1):0,minimum_history_minutes:15,reason:!current?'Latest matching sensor observation is unavailable or invalid.':!contextReady?'Current headcount or AC/ventilation context is missing.':observed.length<MIN_HISTORY?'Collect at least 15 simulated minutes of uninterrupted sensor and operating history.':null};
+ return {synthetic:true,replay_id:replay,cutoff:new Date(t).toISOString(),metric,room,point_code:select(metric,room),floor_level:target(metric,room).floor,location_code:target(metric,room).assetId,ifc_sensor_id:target(metric,room).ifcSensorId,unit:m.unit,observed,current,ready:observed.length>=MIN_HISTORY&&!!contextReady,history_minutes:observed.length?round((t-Date.parse(observed[0].timestamp))/60000,1):0,minimum_history_minutes:15,reason:!current?'Latest matching sensor observation is unavailable or invalid.':!contextReady?'Current headcount or AC/ventilation context is missing.':observed.length<MIN_HISTORY?'Collect at least 15 simulated minutes of uninterrupted sensor and operating history.':null};
 }
 export function retrieve(snapshot,tool){
  const rows=snapshot.observed;
@@ -63,7 +66,7 @@ export async function generate(snapshot,model,call=ollama){
  if(!snapshot.ready)throw Error(snapshot.reason||'Insufficient observations');
  const started=Date.now(),m=metrics[snapshot.metric],current=snapshot.current;
  const evidence=[{id:'CURRENT',data:current},{id:'BASELINE',data:{method:'persistence',value:current.value,meaning:'Repeat the latest observation at every horizon.'}}];
- const task={metric:snapshot.metric,point_code:snapshot.point_code,unit:m.unit,cutoff:snapshot.cutoff,horizon_minutes:60,step_minutes:5,history_minutes:snapshot.history_minutes,source:'synthetic operational data',future_actuals_available:false};
+ const task={metric:snapshot.metric,point_code:snapshot.point_code,floor_level:snapshot.floor_level,location_code:snapshot.location_code,ifc_sensor_id:snapshot.ifc_sensor_id,unit:m.unit,cutoff:snapshot.cutoff,horizon_minutes:60,step_minutes:5,history_minutes:snapshot.history_minutes,source:'synthetic operational data',future_actuals_available:false};
  const trace=[];
  const addTool=(tool,source,reason)=>{const id=`TOOL-${trace.length+1}`;evidence.push({id,data:retrieve(snapshot,tool)});trace.push({id,tool,reason,source});};
  addTool('get_operational_context','required_context','Required time-aligned operating history for '+snapshot.metric+'; '+guidance[snapshot.metric]);
@@ -73,7 +76,7 @@ export async function generate(snapshot,model,call=ollama){
  const additional=plan.tools.filter(t=>t!=='get_operational_context');
  if(!additional.length)throw Error('Model did not select a supplementary tool. Try again.');
  for(const tool of additional)addTool(tool,'llm_selected',String(plan.reason||'').slice(0,600));
- const result=await call(model,'Forecast the selected target at +5,+10,...,+60 simulated minutes using only the supplied evidence. Return exactly 12 numerical values in chronological order. Assume current operations persist unless evidence justifies another explicit assumption. Do not claim measured future conditions, exact diagnosis, confidence intervals, or actual physical building data. Explain how relevant observed operating conditions influence your forecast, citing TOOL-1 for mandatory context and at least one selected supplementary tool. Be explicit about uncertainty in future occupancy, HVAC and weather. A flat forecast is acceptable if evidence supports it; never invent changes. Do not state numerical slopes or forecast changes in interpretation; the application calculates these directly. Energy target is floor power in kW, not kWh. Return JSON only.',{...task,evidence,metric_guidance:guidance[snapshot.metric]},obj({predictions:{type:'array',items:{type:'number',minimum:m.min,maximum:m.max},minItems:12,maxItems:12},interpretation:str,assumptions:{type:'array',items:str,maxItems:4},evidence_ids:{type:'array',items:{type:'string',enum:evidence.map(e=>e.id)},minItems:1}}));
+ const result=await call(model,'Forecast the selected target at +5,+10,...,+60 simulated minutes using only the supplied evidence. Return exactly 12 numerical values in chronological order. Assume current operations persist unless evidence justifies another explicit assumption. Do not claim measured future conditions, exact diagnosis, confidence intervals, or actual physical building data. Explain how relevant observed operating conditions influence your forecast, citing TOOL-1 for mandatory context and at least one selected supplementary tool. Be explicit about uncertainty in future occupancy, HVAC and weather. A flat forecast is acceptable if evidence supports it; never invent changes. Do not state numerical slopes or forecast changes in interpretation; the application calculates these directly. Energy target is aggregate synthetic power in kW, not kWh, mapped to a BIM marker rather than a verified floor meter. Return JSON only.',{...task,evidence,metric_guidance:guidance[snapshot.metric]},obj({predictions:{type:'array',items:{type:'number',minimum:m.min,maximum:m.max},minItems:12,maxItems:12},interpretation:str,assumptions:{type:'array',items:str,maxItems:4},evidence_ids:{type:'array',items:{type:'string',enum:evidence.map(e=>e.id)},minItems:1}}));
  if(!Array.isArray(result.predictions)||result.predictions.length!==12||!result.predictions.every(v=>finite(v)&&v>=m.min&&v<=m.max)||typeof result.interpretation!=='string'||!result.interpretation.trim()||!Array.isArray(result.assumptions)||!result.assumptions.every(x=>typeof x==='string')||!Array.isArray(result.evidence_ids)||!result.evidence_ids.length||!result.evidence_ids.every(id=>evidence.some(e=>e.id===id))||!result.evidence_ids.includes('TOOL-1')||!result.evidence_ids.some(id=>trace.some(t=>t.id===id&&t.source==='llm_selected')))throw Error('Model response failed validation. No forecast saved.');
  const predictions=result.predictions.map((value,i)=>({timestamp:new Date(Date.parse(snapshot.cutoff)+(i+1)*STEP).toISOString(),value:round(value),baseline:current.value}));
  const first=predictions[0].value,last=predictions.at(-1).value,delta=round(last-current.value),min=Math.min(...predictions.map(p=>p.value)),max=Math.max(...predictions.map(p=>p.value));

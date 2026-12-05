@@ -1,3 +1,4 @@
+import {sensorDisplayId} from '../services/sensorIdentity';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {Building2,MapPin,SlidersHorizontal,ChevronDown,ChevronUp} from 'lucide-react';
 import './admin.css';
@@ -17,7 +18,7 @@ const mainTabs:{id:MainTab;label:string;section:string}[]=[
 ];
 const secondaryViews:Record<MainTab,{id:string;label:string}[]>={
  buildings:[],
- sensors:[],
+ sensors:[{id:'sensors',label:'BIM sensors'},{id:'external_weather',label:'External rainfall'}],
  ai:[{id:'ai_results',label:'Anomaly results'},{id:'forecasts',label:'Forecast results'}],
  alerts:[{id:'alerts',label:'Alerts'},{id:'notifications',label:'Notifications'}],
  maintenance:[]
@@ -55,7 +56,7 @@ export function AdminDatabase() {
  const [loading,setLoading]=useState(false);
  const [reload,setReload]=useState(0);
  const available=summary?.available_views||[...tables];
- const names:Record<string,string>={buildings:'Buildings',floors:'Building floors',bim:'BIM models',bim_elements:'BIM elements',locations:'Locations',sensors:'Sensor registry',readings:'Sensor readings',ai_results:'AI results',forecasts:'Forecast results',alerts:'Alerts',maintenance:'Maintenance history',notifications:'Notifications'};
+ const names:Record<string,string>={buildings:'Buildings',floors:'Building floors',bim:'BIM models',bim_elements:'BIM elements',locations:'Locations',sensors:'Sensor registry',readings:'Sensor readings',ai_results:'AI results',forecasts:'Forecast results',alerts:'Alerts',maintenance:'Maintenance history',notifications:'Notifications',external_weather:'External rainfall history'};
  const descriptions:Record<string,string>={
   buildings:'Registered buildings. Open a building to explore its monitored spaces.',
   floors:'Floors associated with the building.',
@@ -64,6 +65,7 @@ export function AdminDatabase() {
   locations:'Monitoring locations and their building/floor assignments.',
   sensors:'Latest stored value for each sensor. Select a sensor to view its full reading history.',
   readings:'Time-series sensor observations stored in PostgreSQL + TimescaleDB.',
+  external_weather:'RAIN-EXT-01 · External weather station. Synthetic rainfall in mm/h; not assigned to an indoor floor or BIM marker.',
   ai_results:'Persisted anomaly results, when the AI integration becomes active.',
   forecasts:'Persisted prediction results, when forecasting integration becomes active.',
   alerts:'Stored alerts, when automated alert persistence becomes active.',
@@ -128,7 +130,7 @@ export function AdminDatabase() {
   if(!silent){setLoading(true);setError('');}
   const params=new URLSearchParams({offset:String(offset)});
   if(building&&table!=='buildings')params.set('building',building);
-  if(floor&&['locations','sensors'].includes(table))params.set('floor',floor);
+  if(floor&&['locations','sensors','readings','ai_results','forecasts','maintenance','alerts'].includes(table))params.set('floor',floor);
   if(location&&['sensors','readings','maintenance','ai_results','forecasts'].includes(table))params.set('location',location);
   if(point&&['readings','ai_results','forecasts'].includes(table))params.set('point',point);
   if(search&&['buildings','locations','sensors'].includes(table))params.set('search',search);
@@ -201,8 +203,9 @@ export function AdminDatabase() {
    </div>
    <div className="admin-filter-actions"><button type="button" className="admin-outline" onClick={clearSensorFilters}>Clear filters</button><button type="button" className="admin-outline" onClick={()=>setFiltersOpen(false)}>Done</button></div>
   </div>}
-  {showContext&&<div className="admin-context-bar">{showBuilding&&<div className="admin-context-field"><label htmlFor="admin-building">Building</label><select id="admin-building" value={building} onChange={e=>{setBuilding(e.target.value);setFloor('');setLocation('');setPoint('')}}><option value="">All buildings</option>{buildings.map(b=><option key={b.building_code} value={b.building_code}>{b.building_name}</option>)}</select></div>}{location&&<div className="admin-context-scope"><span>Location: {location}</span><button type="button" className="admin-outline" onClick={()=>{setLocation('');setPoint('')}}>Clear</button></div>}{point&&<div className="admin-context-scope"><span>Sensor: {point}</span><button type="button" className="admin-outline" onClick={()=>setPoint('')}>Clear</button></div>}</div>}
+  {showContext&&<div className="admin-context-bar">{showBuilding&&<div className="admin-context-field"><label htmlFor="admin-building">Building</label><select id="admin-building" value={building} onChange={e=>{setBuilding(e.target.value);setFloor('');setLocation('');setPoint('')}}><option value="">All buildings</option>{buildings.map(b=><option key={b.building_code} value={b.building_code}>{b.building_name}</option>)}</select></div>}{location&&<div className="admin-context-scope"><span>Location: {location}</span><button type="button" className="admin-outline" onClick={()=>{setLocation('');setPoint('')}}>Clear</button></div>}{point&&<div className="admin-context-scope"><span>Sensor: {sensorDisplayId(point)}</span><button type="button" className="admin-outline" onClick={()=>setPoint('')}>Clear</button></div>}</div>}
   {hasFilters&&<div className="admin-task-filters">
+    {['readings','ai_results','forecasts','maintenance','alerts'].includes(active)&&summary?.active_schema==='digital_twin'&&<label>Floor<select value={floor} onChange={e=>{setFloor(e.target.value);setLocation('');setLocationName('');setPoint('')}}><option value="">All floors</option>{availableFloors.map(f=><option key={f} value={f}>{f.replaceAll('_',' ')}</option>)}</select></label>}
     {['buildings','locations','sensors'].includes(active)&&!(active==='buildings'&&buildings.length<=1)&&<label>Search<input value={search} onChange={e=>setSearch(e.target.value)} placeholder={active==='buildings'?'Building name or code':active==='locations'?'Location name or code':'Sensor code or type'}/></label>}
     {['readings','ai_results','forecasts'].includes(active)&&<><label>From<input type="datetime-local" value={start} onChange={e=>setStart(e.target.value)}/></label><label>To<input type="datetime-local" value={end} min={start||undefined} onChange={e=>setEnd(e.target.value)}/></label></>}
     {active==='readings'&&<label>Quality<select value={quality} onChange={e=>setQuality(e.target.value)}><option value="">All qualities</option><option value="synthetic">Synthetic</option><option value="missing">Missing</option></select></label>}
@@ -214,7 +217,7 @@ export function AdminDatabase() {
   <div className="surface admin-table-wrap">
    <div className="admin-table-title">
     <div className="admin-table-heading">
-     {scopedReadings?<><span className="admin-heading-overline">SENSOR READINGS</span><strong className="admin-reading-sensor-title">{point}</strong><p>{selectedSensorType}{displayLocation?' · '+displayLocation:''} · Historical sensor observations</p></>
+     {scopedReadings?<><span className="admin-heading-overline">SENSOR READINGS</span><strong className="admin-reading-sensor-title">{sensorDisplayId(point)}</strong><p>{selectedSensorType}{displayLocation?' · '+displayLocation:''} · Historical sensor observations</p></>
       :<><strong>{globalSensors?'All Sensors':names[active]||active}</strong>
       {active==='floors'&&Boolean(building)?<p className="admin-table-context"><Building2 size={13} aria-hidden="true"/> {buildingLabel} · Building floors</p>
        :scopedLocations?<p className="admin-table-context"><Building2 size={13} aria-hidden="true"/> {buildingLabel} · {dataset?.total??dataset?.rows.length??0} monitoring locations</p>
@@ -229,18 +232,18 @@ export function AdminDatabase() {
     ?<table className="admin-table admin-sensor-overview">
       <thead><tr><th>Sensor</th>{!scopedSensors&&<th>Location</th>}<th>Latest reading</th><th>Last recorded</th></tr></thead>
       <tbody>{dataset.rows.map((row,i)=><tr key={i} className="admin-navigable-row" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();navigate(row)}}} onClick={()=>navigate(row)}>
-       <td><strong className="admin-sensor-code">{String(row.point_code)}</strong><span className="admin-sensor-type">{displaySensor(row.measurement_type)}</span></td>
-       {!scopedSensors&&<td>{String(row.location_code||'—')}</td>}
+       <td><strong className="admin-sensor-code">{String(row.ifc_sensor_id||row.point_code)}</strong>{Boolean(row.ifc_sensor_id)&&row.ifc_sensor_id!==row.point_code&&<span className="admin-sensor-type">Legacy: {String(row.point_code)}</span>}<span className="admin-sensor-type">{displaySensor(row.measurement_type)}</span></td>
+       {!scopedSensors&&<td>{String(row.floor_level||'—').replaceAll('_',' ')} · {String(row.location_code||'—')}</td>}
        <td><strong className="admin-latest-value">{row.latest_timestamp?formatReading(row.latest_value):'—'}</strong>{Boolean(row.latest_timestamp)&&<span className="admin-latest-unit">{String(row.unit||'')}</span>}</td>
        <td>{formatTimestamp(row.latest_timestamp)}</td>
       </tr>)}</tbody>
      </table>
     :dataset?.rows.length
     ?<table className="admin-table">
-      <thead><tr>{cols.map(k=><th key={k}>{k.replaceAll('_',' ')}</th>)}{readingDetails&&<th>Details</th>}</tr></thead>
+      <thead><tr>{cols.map(k=><th key={k}>{k==='point_code'?'Sensor (BIM ID)':k==='simulator_room_id'?'Legacy simulator room':k.replaceAll('_',' ')}</th>)}{readingDetails&&<th>Details</th>}</tr></thead>
       <tbody>{dataset.rows.map((row,i)=><tr key={i} className={navigable?'admin-navigable-row':undefined} tabIndex={navigable?0:undefined} onKeyDown={navigable?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();navigate(row)}}:undefined} onClick={navigable?()=>navigate(row):undefined}>
-       {cols.map(k=><td key={k}>{row[k]===null?'—':typeof row[k]==='object'?JSON.stringify(row[k]):String(row[k])}</td>)}
-       {readingDetails&&<td><details className="admin-reading-details"><summary>View</summary><div><b>Replay ID</b><span>{String(row.replay_id??'—')}</span></div><div><b>Point code</b><span>{String(row.point_code??'—')}</span></div></details></td>}
+       {cols.map(k=><td key={k} title={k==='point_code'?'Legacy database key: '+String(row[k]):undefined}>{k==='point_code'?sensorDisplayId(row[k],row.ifc_sensor_id):row[k]===null?'—':typeof row[k]==='object'?JSON.stringify(row[k]):String(row[k])}</td>)}
+       {readingDetails&&<td><details className="admin-reading-details"><summary>View</summary><div><b>Replay ID</b><span>{String(row.replay_id??'—')}</span></div><div><b>Legacy point code</b><span>{String(row.point_code??'—')}</span></div></details></td>}
       </tr>)}</tbody>
      </table>
     :<p>{emptyText}</p>}
@@ -265,9 +268,23 @@ export function AdminLogin({onSuccess,onClose}:{onSuccess:(session:Session)=>voi
  return <section className="admin-login"><div className="admin-login-card">{onClose&&<button type="button" className="admin-close" aria-label="Close login" onClick={onClose}>×</button>}<span className="admin-eyebrow">RESTRICTED ACCESS</span><h1>{redeem?'Redeem invitation':'Sign in'}</h1>{inviteResult&&<p role="status">{inviteResult}</p>}{redeem?<form onSubmit={registerInvite}><label>Invitation code<input required value={inviteCode} onChange={e=>setInviteCode(e.target.value)}/></label><label>Username<input required value={inviteUser} onChange={e=>setInviteUser(e.target.value)}/></label><label>Password (12+ characters)<input required type="password" minLength={12} value={invitePassword} onChange={e=>setInvitePassword(e.target.value)}/></label>{error&&<p className="admin-error" role="alert">{error}</p>}<button className="admin-submit" disabled={loading} type="submit">Create account</button></form>:<form onSubmit={submit}><label>Username<input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)}/></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p className="admin-error" role="alert">{error}</p>}<button className="admin-submit" disabled={loading} type="submit">{loading?'Signing in…':'Sign in'}</button></form>}<button type="button" className="admin-outline" style={{marginTop:14}} onClick={()=>{setRedeem(!redeem);setError('');setInviteResult('')}}>{redeem?'Back to sign in':'Have an invitation code?'}</button></div></section>;
 }
 export function useAdminSession(){
- const [session,setSession]=useState<Session>({authenticated:false,username:null});
+ const [session,setSessionState]=useState<Session>({authenticated:false,username:null});
  const [sessionLoading,setSessionLoading]=useState(true);
- useEffect(()=>{json('/api/admin/session').then(s=>setSession(s as Session)).catch(()=>setSession({authenticated:false,username:null})).finally(()=>setSessionLoading(false));},[]);
- const logout=async()=>{try{await json('/api/admin/logout',{method:'POST'});}finally{setSession({authenticated:false,username:null});}};
- return {session,setSession,logout,sessionLoading};
+ const [sessionError,setSessionError]=useState('');
+ const generation=useRef(0);
+ const setSession=useCallback((next:Session)=>{generation.current++;setSessionState(next);setSessionError('');setSessionLoading(false)},[]);
+ const refreshSession=useCallback(async()=>{
+  const ticket=++generation.current;
+  try{const s=await json('/api/admin/session') as Session;if(ticket===generation.current){setSessionState(s);setSessionError('')}}
+  catch(e){if(ticket===generation.current)setSessionError(e instanceof Error?e.message:String(e))}
+  finally{if(ticket===generation.current)setSessionLoading(false)}
+ },[]);
+ useEffect(()=>{
+  void refreshSession();const refresh=()=>{void refreshSession()};
+  window.addEventListener('focus',refresh);window.addEventListener('pageshow',refresh);
+  const timer=window.setInterval(refresh,30000);
+  return()=>{generation.current++;window.removeEventListener('focus',refresh);window.removeEventListener('pageshow',refresh);window.clearInterval(timer)};
+ },[refreshSession]);
+ const logout=async()=>{await json('/api/admin/logout',{method:'POST'});setSession({authenticated:false,username:null,role:null})};
+ return {session,setSession,logout,sessionLoading,sessionError,refreshSession};
 }

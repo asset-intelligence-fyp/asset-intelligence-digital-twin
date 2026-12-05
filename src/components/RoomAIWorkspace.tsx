@@ -1,3 +1,4 @@
+import {sensorDisplayId,sensorNarrative} from '../services/sensorIdentity';
 import {useEffect,useRef,useState} from 'react';
 import {AssistantMessage} from './AssistantMessage';
 import {ASSETS,POINTS,useTwin} from '../services/twin';
@@ -73,7 +74,7 @@ export function RoomAIWorkspace({onSensor}:{onSensor:(code:string)=>void}){
   </header>
   <label className="room-ai-field">Monitoring location
    <select aria-label="Room AI monitoring location" value={twin.selectedRoom} onChange={e=>twin.setSelectedRoom(e.target.value)}>
-    {ASSETS.map(asset=><option value={asset} key={asset}>{POINTS.find(p=>p.assetId===asset)?.locationLabel||asset}</option>)}
+    {ASSETS.map(asset=>{const p=POINTS.find(p=>p.assetId===asset)!;return <option value={asset} key={asset}>{p.floor.replaceAll('_',' ')} · {p.locationLabel}</option>})}
    </select>
   </label>
   <section className="room-ai-block"><h3>Anomaly assessment</h3>
@@ -98,7 +99,7 @@ export function RoomAIWorkspace({onSensor}:{onSensor:(code:string)=>void}){
    <p>Qwen generates the projected value using historical monthly sensor summaries. Scenario bounds are illustrative, not confidence intervals.</p>
    <label className="room-ai-field">Sensor
     <select aria-label="One-month prediction sensor" value={chosen?.code||''} disabled={!forecastSensors.length} onChange={e=>setPredictionCode(e.target.value)}>
-     {forecastSensors.map(p=><option value={p.code} key={p.code}>{p.label} · {p.code}</option>)}
+     {forecastSensors.map(p=><option value={p.code} key={p.code}>{p.label} · {p.ifcSensorId || p.code}</option>)}
     </select>
    </label>
    <div className="room-ai-actions">
@@ -113,7 +114,7 @@ export function RoomAIWorkspace({onSensor}:{onSensor:(code:string)=>void}){
      <p className="room-ai-value">{numeric(prediction.projected_value,prediction.unit)}</p>
      <p>Target: {prediction.target_time?new Date(prediction.target_time).toLocaleString('en-MY',{timeZone:'Asia/Kuching'}):'Unknown'}</p>
      <p>Lower–upper scenarios: {numeric(prediction.lower_scenario,prediction.unit)} – {numeric(prediction.upper_scenario,prediction.unit)}</p>
-     <p>Direction: {prediction.direction||'uncertain'}</p><p>{prediction.explanation}</p>
+     <p>Direction: {prediction.direction||'uncertain'}</p><p>{sensorNarrative(prediction.explanation||'')}</p>
     </>:<p>{prediction.reason||'No valid projection could be produced.'}</p>}
     {prediction.limitations?.length?<details><summary>Prediction limitations</summary><ul>{prediction.limitations.map((x,i)=><li key={i}>{x}</li>)}</ul></details>:null}
    </article>}
@@ -122,7 +123,7 @@ export function RoomAIWorkspace({onSensor}:{onSensor:(code:string)=>void}){
   {error&&<p role="alert" className="room-ai-error">{error}</p>}
   <details className="room-ai-backtest"><summary>One-month backtest accuracy</summary>
    {matchingScores.length?<div className="room-ai-scores">{matchingScores.map(row=><p key={row.sensor_id}>
-    <strong>{row.sensor_id}</strong> · MAE {numeric(row.MAE,row.unit)} · RMSE {numeric(row.RMSE,row.unit)} · WAPE {numeric(row.WAPE_pct,'%')} · Skill vs persistence {numeric(row.skill_vs_persistence_pct,'%')} · {row.valid_predictions}/{row.planned_cases} valid predictions
+    <strong title={'Legacy backtest ID: '+row.sensor_id}>{sensorDisplayId(row.sensor_id)}</strong> · MAE {numeric(row.MAE,row.unit)} · RMSE {numeric(row.RMSE,row.unit)} · WAPE {numeric(row.WAPE_pct,'%')} · Skill vs persistence {numeric(row.skill_vs_persistence_pct,'%')} · {row.valid_predictions}/{row.planned_cases} valid predictions
    </p>)}</div>:<p>{evaluation.message||'No evaluated forecast results for this room yet. Run the local one-month backtest.'}</p>}
   </details>
   <p className="room-ai-caution">Synthetic readings only. This tool supports investigation, not confirmed fault diagnosis. Forecast accuracy requires separate ground-truth evaluation.</p>

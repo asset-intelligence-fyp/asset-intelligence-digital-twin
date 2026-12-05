@@ -8,7 +8,8 @@ export function normalizeReadings(body) {
  const keys = new Set();
  return batch.map(r=>{
   const point = byCode.get(r?.sensor_id);
-  if (!point || r.room_id !== point.simulatorRoomId) throw new Error('Unknown sensor/location');
+  if (!point || ![point.simulatorRoomId,point.assetId].includes(r.room_id)) throw new Error('Unknown sensor/location');
+  for(const [key,expected] of Object.entries({simulator_room_id:point.simulatorRoomId,location_code:point.assetId,floor_level:point.floor,ifc_sensor_id:point.ifcSensorId,ifc_global_id:point.guid}))if(r[key]!==undefined&&r[key]!==expected)throw new Error('Sensor spatial metadata mismatch: '+key);
   const missing=r.value===null&&r.quality_flag==='missing';
   if ((!missing&&(typeof r.value !== 'number' || !Number.isFinite(r.value))) || typeof r.timestamp !== 'string' || !Number.isFinite(Date.parse(r.timestamp))) throw new Error('Invalid value or timestamp');
   if ((r.unit !== undefined && r.unit !== point.unit) || (r.sensor_type !== undefined && r.sensor_type !== point.sensorType)) throw new Error('Sensor type/unit mismatch');
@@ -19,7 +20,7 @@ export function normalizeReadings(body) {
   if(!missing&&(r.value<range[0]||r.value>range[1]))throw new Error('Reading outside supported measurement range');
   if (keys.has(point.code)) throw new Error('Duplicate sensor in batch');
   keys.add(point.code);
-  return {point_code:point.code,value:r.value,timestamp:new Date(r.timestamp).toISOString(),quality:missing?'missing':'synthetic',source:'http',location_code:point.assetId,simulator_room_id:point.simulatorRoomId,ifc_global_id:point.guid};
+  return {point_code:point.code,value:r.value,timestamp:new Date(r.timestamp).toISOString(),quality:missing?'missing':'synthetic',source:'http',location_code:point.assetId,floor_level:point.floor,ifc_sensor_id:point.ifcSensorId,simulator_room_id:point.simulatorRoomId,ifc_global_id:point.guid};
  });
 }
 

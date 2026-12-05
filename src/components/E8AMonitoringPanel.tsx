@@ -1,3 +1,4 @@
+import {sensorNarrative} from '../services/sensorIdentity';
 import {AlertTriangle,ArrowUpRight,BrainCircuit,CheckCircle2,Clock3,ShieldAlert} from 'lucide-react';
 import {POINTS,displayTime} from '../services/twin';
 import {useE8AMonitoring,e8aAttention,e8aLabel,type E8AResult} from '../services/e8a';
@@ -32,15 +33,15 @@ export function E8AMonitoringPanel({compact=false,onFocus,onViewAll,onAssistant}
     const p=POINTS.find(x=>x.code===r.point_code);
     return <article className={'e8a-result e8a-'+assessmentClass(r)} key={r.point_code}>
      <div className="e8a-result-top"><span className="e8a-result-icon">{e8aAttention(r)?<AlertTriangle size={15}/>:r.assessment==='verified_normal'?<CheckCircle2 size={15}/>:<ShieldAlert size={15}/>}</span>
-      <div><strong>{p?.locationLabel||r.location} · {p?.label||r.sensor_type}</strong>
-      <small>{r.point_code} · observed {displayTime(r.as_of)}</small></div></div>
+      <div><strong>{p?`${p.floor.replaceAll('_',' ')} · ${p.locationLabel}`:r.location} · {p?.label||r.sensor_type}</strong>
+      <small>{p?.ifcSensorId||r.point_code} · observed {displayTime(r.as_of)}</small></div></div>
      <div className="e8a-channels"><span>Screening: <b>{r.screening_status}</b></span>
       <span>Verified: <b>{r.evidence_status==='grounded'?r.verified_status:'unknown'}</b></span></div>
      <p className="e8a-result-status">{e8aLabel(r)}</p>
      {!compact&&<div className="e8a-explanation">
-      <p><b>Initial screening:</b> {r.screening?.explanation||'Not supplied'}</p>
+      <p><b>Initial screening:</b> {sensorNarrative(r.screening?.explanation||'Not supplied')}</p>
       <p><b>Independent verification:</b> {r.evidence_status==='grounded'?
-       r.verification?.explanation||'Grounded evidence returned.':
+       sensorNarrative(r.verification?.explanation||'Grounded evidence returned.'):
        'Insufficient or ungrounded evidence; the initial screening is retained for human review.'}</p>
       <small>Evidence: {r.evidence_status} · {r.source_observation_count} five-minute observed samples · {r.elapsed_seconds??'—'}s processing</small>
       <details><summary>Retrieval trace and validation</summary>

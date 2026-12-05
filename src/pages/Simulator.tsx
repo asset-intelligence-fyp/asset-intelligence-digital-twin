@@ -87,7 +87,7 @@ export function Simulator(){
  <button className="dark-button apply-conditions" onClick={()=>void send(draft)}>Apply conditions <ArrowRight size={14}/></button></fieldset>
  <div className="applied-settings"><strong><Check size={12}/> Applied to generator</strong><p>{source?.simulation?.weather.mode||'—'} weather · {source?.simulation?.calendar.override||'—'} calendar · AC {operation?.ac_mode||'auto'} · {operation?.setpoint_c??24} °C · ventilation {operation?.ventilation??1}× · {source?.simulation?.simulation_step_seconds??'—'} s / batch</p></div></section>
  <section className="surface lab-panel"><div className="panel-heading"><span className="panel-icon warning"><FlaskConical size={17}/></span><div><h2>Abnormal sensor test</h2><p>One sensor. A controlled, timed fault.</p></div></div><fieldset disabled={disabled}>
- <Choices label="Location" value={point.assetId} items={ASSETS.map(a=>({label:POINTS.find(p=>p.assetId===a)!.locationLabel,value:a}))} onChange={a=>chooseSensor(POINTS.find(p=>p.assetId===a)!.code)}/>
+ <Choices label="Location" value={point.assetId} items={ASSETS.map(a=>({label:POINTS.find(p=>p.assetId===a)!.floor.replaceAll('_',' ')+' · '+POINTS.find(p=>p.assetId===a)!.locationLabel,value:a}))} onChange={a=>chooseSensor(POINTS.find(p=>p.assetId===a)!.code)}/>
  <Choices label="Sensor" value={faultCode} items={POINTS.filter(p=>p.assetId===point.assetId).map(p=>({label:p.label,value:p.code}))} onChange={chooseSensor}/>
  <Choices label="Fault type" value={faultKind} items={faultTypes.map(k=>({label:k.charAt(0).toUpperCase()+k.slice(1),value:k}))} onChange={setFaultKind}/>
  <Choices label="Simulated duration" value={duration} items={[5,15,30,60].map(n=>({label:n+' min',value:n}))} onChange={setDuration}/>
