@@ -1,6 +1,6 @@
 """Publish newly generated hybrid telemetry; no live weather service is contacted."""
 from __future__ import annotations
-import argparse,json,math,time,uuid,secrets,logging
+import argparse,json,math,time,uuid,secrets,logging,http.client
 from logging.handlers import RotatingFileHandler
 from datetime import datetime,timezone
 from pathlib import Path
@@ -8,13 +8,23 @@ from tools.dataset_replay.replay import Publisher
 from tools.hybrid_simulator.engine import HybridSimulator,PRODUCER,HERE
 class ControlledPublisher(Publisher):
  def controls(self):
-  # Reuse the same connection; a failed control request reconnects on the next send.
-  if not self.connection:return {}
-  try:
-   self.connection.request('GET','/api/simulation/control');response=self.connection.getresponse();data=json.loads(response.read())
-   if response.status!=200:raise OSError('Simulation control endpoint unavailable')
-   return data
-  except (OSError,ValueError):self.close();raise
+  for attempt in range(self.retries + 1):
+   try:
+    if not self.connection:
+     cls = http.client.HTTPSConnection if self.url.scheme == 'https' else http.client.HTTPConnection
+     self.connection = cls(self.url.hostname, self.url.port, timeout=self.timeout)
+    self.connection.request('GET', '/api/simulation/control')
+    response = self.connection.getresponse()
+    data = json.loads(response.read())
+    if response.status != 200 or not isinstance(data, dict):
+     raise OSError('Simulation control endpoint unavailable')
+    return data
+   except (OSError, ValueError, http.client.HTTPException):
+    self.close()
+    if attempt == self.retries:
+     raise
+    time.sleep(min(2, 0.2 * 2**attempt))
+
 
 def main(argv=None):
  ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--profile',default=str(HERE/'profile.json'));ap.add_argument('--seed',type=int);ap.add_argument('--start');ap.add_argument('--step-seconds',type=float,default=5);ap.add_argument('--interval-seconds',type=float,default=5);ap.add_argument('--ticks',type=int,default=0);ap.add_argument('--http-url',default='http://localhost:3001/api/sensor-readings');ap.add_argument('--clock-domain',choices=('same_host','unsynchronized_remote'),default='same_host');ap.add_argument('--calendar-file');ap.add_argument('--fault-mode',choices=('normal','demo'),default='normal');ap.add_argument('--private-dir',default='runtime/hybrid');args=ap.parse_args(argv)
