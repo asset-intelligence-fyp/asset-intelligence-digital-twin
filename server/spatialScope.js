@@ -9,11 +9,13 @@ const normalizeFloor=n=>`Level_${String(Number(n)).padStart(2,'0')}`;
 function scopeFloors(scope){return scope.startsWith('floors:')?scope.slice(7).split(','): [scope];}
 export function pointMatchesScope(p,scope){
  if(typeof scope!=='string')return false;
- return scope==='building'||scope===p.assetId||scope===p.code||scope===p.ifcSensorId||(isFloorScope(scope)&&scopeFloors(scope).includes(p.floor));
+ return scope==='building'||scope===p.assetId||scope===p.code||scope===p.ifcSensorId||(isFloorScope(scope)&&scopeFloors(scope).includes(p.floor))||(scope.startsWith('rooms:')&&scope.slice(6).split(',').includes(p.assetId))||(scope.startsWith('points:')&&scope.slice(7).split(',').includes(p.code));
 }
 export function pointsForScope(scope){
  if(typeof scope!=='string')throw Error('Unknown evidence scope');
  if(scope===EXTERNAL_SCOPE)return [];
+ if(scope.startsWith('rooms:')&&scope.slice(6).split(',').some(a=>!registry.some(p=>p.assetId===a)))throw Error('Unknown monitored room');
+ if(scope.startsWith('points:')&&scope.slice(7).split(',').some(a=>!registry.some(p=>p.code===a)))throw Error('Unknown monitored sensor');
  if(isFloorScope(scope)&&scopeFloors(scope).some(f=>!monitoredFloors.includes(f)))throw Error('Unknown monitored floor');
  return registry.filter(p=>pointMatchesScope(p,scope));
 }

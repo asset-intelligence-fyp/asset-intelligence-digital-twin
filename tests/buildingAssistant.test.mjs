@@ -9,6 +9,7 @@ const row=(value,minute)=>({point_code:leak.code,timestamp:`2026-11-15T05:${Stri
 const incident={id:7,point_code:leak.code,time:row(1,1).timestamp,resolved_at:row(0,2).timestamp,level:'Critical',acknowledged:true,replay_id:'current',reading_snapshot:row(1,1),evidence:[row(0,0),row(1,1)]};
 const explanation={interpretation:[{text:'A dry observation now does not erase the earlier leak incident.',evidence_ids:['latest:'+leak.code,'incident:7']}],possible_explanations:['Residual moisture or an intermittent leak could explain a temporary leak indication; neither is established by these simulated readings.'],recommended_checks:['Review the retained trigger readings and inspect the linked sensor before deciding whether further investigation is needed.']};
 async function run(fetchImpl,fn,opts={}){const app=express();app.use(express.json());registerBuildingAssistant(app,{getHistory:async()=>history,getSource:()=>null,fetchImpl,...opts});const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{await fn('http://127.0.0.1:'+server.address().port)}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}}
+const modelDraft=(payload)=>{const ev=JSON.parse(payload.prompt).evidence;const latest=ev.find(f=>f.text.includes(leak.ifcSensorId)&&f.text.includes('**dry**'));const event=ev.find(f=>f.text.includes('alert #7,'));assert.ok(latest&&event);return {...explanation,interpretation:explanation.interpretation.map(x=>({...x,evidence_ids:[latest.id,event.id]}))};};
 const ask=(base,body,headers={})=>fetch(base+'/api/assistant/building',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
 test('Whole-building facts preserve location coverage, missing values, units, scope and MYT timestamps',()=>{
  const rows=[...history,{...history[0],timestamp:'2026-11-15T05:05:00Z',value:null,quality:'missing'}],out=buildingFacts(rows,null);
@@ -35,10 +36,10 @@ test('Offline or invalid models fall back explicitly; local-only access and requ
 });
 test('Qwen explains retrieved incidents and current evidence; its references and prose are checked',async()=>{
  let payload;
- await run(async(_url,args)=>{payload=JSON.parse(args.body);return {ok:true,json:async()=>({response:JSON.stringify(explanation)})}},async base=>{
+ await run(async(_url,args)=>{payload=JSON.parse(args.body);return {ok:true,json:async()=>({response:JSON.stringify(modelDraft(payload))})}},async base=>{
   const d=await(await ask(base,{question:'Why is it dry after the earlier leak?',scope:leak.code,conversation:[{scope:leak.code,question:'Review the leak sensor'},{scope:'other',question:'Other context'}]})).json();
-  assert.equal(d.model_used,true);assert.match(d.answer,/Qwen interpretation/);assert.match(d.answer,/Previous incidents/);assert.match(d.answer,/Possible explanations · unverified/);assert.match(d.answer,/\*\*dry\*\*/);assert.ok(d.facts.some(f=>f.event_id===7));
-  const supplied=JSON.parse(payload.prompt);assert.deepEqual(supplied.prior_questions,['Review the leak sensor']);assert.ok(supplied.evidence.some(f=>f.id==='incident:7'));assert.equal(payload.think,false);
+  assert.equal(d.model_used,true);assert.match(d.answer,/Qwen answer/);assert.match(d.answer,/Previous incidents/);assert.match(d.answer,/Possible explanations · unverified/);assert.match(d.answer,/\*\*dry\*\*/);assert.ok(d.facts.some(f=>f.event_id===7));
+  const supplied=JSON.parse(payload.prompt);assert.deepEqual(supplied.prior_questions,[]);assert.ok(supplied.evidence.some(f=>f.text.includes('alert #7,')));assert.equal(payload.think,false);
  },{getHistory:async()=>[row(0,0),row(1,1),row(0,2)],getSource:()=>({replay_id:'current'}),getAlerts:async()=>[incident]});
 });
 test('Invented evidence, new measurements, HTML and asserted repairs reject model explanations',()=>{
@@ -60,10 +61,10 @@ test('Fallback distinguishes an offline Ollama, a missing model and response rej
 test('Invalid output gets one bounded corrective attempt with exact source IDs',async()=>{
  let calls=0;
  await run(async(_url,args)=>{
-  calls++;const p=JSON.parse(args.body);assert.ok(p.format.properties.interpretation.items.properties.evidence_ids.items.enum.includes('incident:7'));
+  calls++;const p=JSON.parse(args.body);assert.ok(p.format.properties.interpretation.items.properties.evidence_ids.items.enum.every(id=>/^E\d+$/.test(id)));
   if(calls===1)return {ok:true,json:async()=>({response:'{truncated',done_reason:'length'})};
   assert.match(JSON.parse(p.prompt).retry_instruction,/response_truncated/);
-  return {ok:true,json:async()=>({response:JSON.stringify(explanation)})};
+  return {ok:true,json:async()=>({response:JSON.stringify(modelDraft(p))})};
  },async base=>{const d=await(await ask(base,{question:'Explain the earlier leak',scope:leak.code})).json();assert.equal(d.model_used,true);assert.equal(d.model_attempts,2);assert.equal(d.model_failure,null);assert.equal(calls,2)}, {getHistory:async()=>[row(0,2)],getAlerts:async()=>[incident]});
 });
 test('Copied incident numbers and explicit uncertainty are allowed; invented measurements are rejected',()=>{

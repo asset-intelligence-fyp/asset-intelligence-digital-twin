@@ -93,8 +93,14 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
  function focusSensor(guid){
   const sensor=sensors.get(guid),id=guidIndex.get(guid);
   if(!sensor||!id||!state.ready)return false;
+  const sameXrayFloor=state.floor===sensor.floor&&state.mode==='xray';
   cancelFlight();unselect();state.floor=sensor.floor;state.selectedGuid=guid;state.mode=state.mode==='heatmap'?'heatmap':'xray';if(state.mode==='heatmap')state.metric=points.find(p=>p.guid===guid)?.sensorType||state.metric;state.cutaway=true;
-  scope();scene.setObjectsSelected([id],true);
+  if(sameXrayFloor){
+   clipping();pinSignature='';
+   state.roomBoundary=roomFocus.status(guid);state.hasRoomBoundary=!!roomFocus.bounds(guid);
+   roomFocus.update(guid,state.roomOutline);
+  }else scope();
+  scene.setObjectsSelected([id],true);
   fly(sensorFrame(sensor));return true;
  }
  function focusMaintenance(row){
@@ -202,7 +208,7 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
   setOpacity(value){state.opacity=xrayStyle(value).alpha;appearance();emit()},
   setRoomOutline(value){state.roomOutline=!!value;appearance();emit()},
   setFloorGuides(value){state.floorGuides=!!value;floorGuides.update(state.mode,state.floor,state.floorGuides);emit()},
-  setHeatmap(metric,readings,events=heatEvents){const changed=metric!==state.metric;state.metric=METRICS[metric]?metric:'temperature';heatReadings=readings||{};heatEvents=events||[];if(changed){unselect();pinSignature='';appearance();emit()}else refreshHeatmap()},
+  setHeatmap(metric,readings,events=heatEvents){const changed=metric!==state.metric;state.metric=METRICS[metric]?metric:'temperature';heatReadings=readings||{};heatEvents=events||[];if(changed){unselect();pinSignature='';appearance();emit()}else if(state.mode==='heatmap')refreshHeatmap()},
   interact(){cancelFlight();emit()},
   zoom(factor){if(!state.ready||!Number.isFinite(factor))return;cancelFlight();const camera=viewer.camera;factor=Math.max(.7,Math.min(1.4,factor));if(state.view==='plan'){camera.ortho.scale=Math.max(2,Math.min(1500,camera.ortho.scale*factor))}else{const delta=Array.from(camera.eye,(v,i)=>v-camera.look[i]),distance=Math.hypot(...delta),target=Math.max(2,Math.min(1500,distance*factor));if(distance>0)camera.eye=Array.from(camera.look,(v,i)=>v+delta[i]*target/distance)}emit()},
   wheel(event){
