@@ -45,17 +45,23 @@ export function heatmapScore(metric,value,limits={}){
  if(limits.high!==undefined)return ramp(value,limits.high*.7,limits.high);
  return null;
 }
-export function heatmapSamples(points,navigationSensors,readings,metric,definitions={}){
+export function heatmapSamples(points,navigationSensors,readings,metric,definitions={},events=[]){
  const byGuid=new Map(navigationSensors.map(n=>[n.guid,n]));
  const samples=[];
  for(const point of points){
   if(metric==='status'?!STATUS_METRICS.has(point.sensorType):point.sensorType!==metric)continue;
   const reading=readings?.[point.code],sensor=byGuid.get(point.guid);
-  if(!sensor||!reading||reading.quality==='missing'||!Number.isFinite(reading.value))continue;
-  const score=heatmapScore(point.sensorType,reading.value,definitions[point.sensorType]);
+  if(!sensor)continue;
+  const valid=!!reading&&reading.quality!=='missing'&&Number.isFinite(reading.value);
+  const limits=definitions[point.sensorType]||{};
+  const thresholded=STATUS_METRICS.has(point.sensorType);
+  const unresolved=thresholded&&events.some(e=>e.point_code===point.code&&!e.resolved_at&&(e.automatic||e.synthetic===false));
+  const abnormal=!!(unresolved||(valid&&thresholded&&((Number.isFinite(limits.high)&&reading.value>limits.high)||(Number.isFinite(limits.low)&&reading.value<limits.low)||(point.sensorType==='water_leakage'&&reading.value===1))));
+  if(!valid&&!unresolved)continue;
+  const score=abnormal?1:heatmapScore(point.sensorType,reading.value,limits);
   if(score===null)continue;
   samples.push({code:point.code,guid:point.guid,room:point.roomGuid||null,
-   floor:point.floor,x:sensor.position[0],z:sensor.position[2],score});
+   floor:point.floor,x:sensor.position[0],z:sensor.position[2],score,abnormal});
  }
  return samples;
 }

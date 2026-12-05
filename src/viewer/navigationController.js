@@ -1,3 +1,5 @@
+import {maintenanceFrameBounds} from '../../shared/maintenanceFocusMath.js';
+import {exactStoreyGrid} from './exactFloorGeometry.js';
 import {METRICS} from './sensorPresentation.js';
 import {trimSlabsToEnvelope,limitFloorHeatmapToBuilding} from './heatmapField.js';
 import {GHOST_COLOUR,XRAY_DEFAULT,xrayStyle} from './renderSettings.js';
@@ -7,7 +9,7 @@ import {storeyFor,floorBounds,frameBounds,frameSensor,layoutSensorPins} from './
 export function createNavigationController(viewer,{navigation,planes,onState=(_state)=>{},onPins=(_pins)=>{},points=[],heatmap={update(){},destroy(){}},floorGuides={update(){},destroy(){}},roomFocus={update(){},destroy(){},bounds(){return null},status(){return 'Room boundary unavailable'}},reducedMotion=false}){
  const scene=viewer.scene;
  const state={ready:false,floor:'all',mode:'solid',view:'orbit',selectedGuid:null,moving:false,cutaway:false,opacity:XRAY_DEFAULT,roomOutline:true,roomBoundary:'',hasRoomBoundary:false,floorGuides:true,metric:'status',foundMarkers:0,objectsOnFloor:0};
- let all=[],markerIds=[],architectureIds=[],floorIndex=new Map(),guidIndex=new Map(),flight=0,destroyed=false,pinSignature='',lastPins=0,slabIds=[],architecturalColours=[],glazingIds=[],heatReadings={};
+ let all=[],markerIds=[],architectureIds=[],floorIndex=new Map(),guidIndex=new Map(),flight=0,destroyed=false,pinSignature='',lastPins=0,slabIds=[],architecturalColours=[],glazingIds=[],heatReadings={},heatEvents=[];
  const sensors=new Map(navigation.sensors.map(p=>[p.guid,p]));
  const levelFor=id=>navigation.levels.find(p=>p.id===id);
  const emit=()=>{if(!destroyed)onState({...state})};
@@ -27,11 +29,11 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
   planes.upper.active=state.cutaway;
   if(state.cutaway){const roof=navigation.levels.at(-1);planes.upper.pos=[0,level?Math.min(level.ceiling-.12,level.elevation+2.8):roof.elevation-.12,0]}
  }
- function refreshHeatmap(){heatmap.update({metric:state.metric,readings:heatReadings,floor:state.floor,enabled:state.mode==='heatmap'})}
+ function refreshHeatmap(){heatmap.update({metric:state.metric,readings:heatReadings,events:heatEvents,floor:state.floor,enabled:state.mode==='heatmap'})}
  function appearance(){
   const ghost=state.mode!=='solid',style=xrayStyle(state.mode==='heatmap'?.12:state.opacity);
   // A controlled, unlit emphasis material prevents source lighting/materials bleaching the shell.
-  Object.assign(scene.xrayMaterial,{fill:true,fillColor:style.fillColor,fillAlpha:style.alpha,edges:true,edgeColor:style.edgeColor,edgeAlpha:style.edgeAlpha,edgeWidth:1,glowThrough:false});
+  Object.assign(scene.xrayMaterial,{fill:true,fillColor:style.fillColor,fillAlpha:style.alpha,edges:true,edgeColor:style.edgeColor,edgeAlpha:state.mode==='heatmap'?Math.min(style.edgeAlpha,.35):style.edgeAlpha,edgeWidth:1,glowThrough:false});
   scene.setObjectsOpacity(architectureIds,1);
   scene.setObjectsXRayed(architectureIds,ghost);
   scene.setObjectsXRayed(markerIds,false);
@@ -84,7 +86,7 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
   const b=bounds();if(!b)return;
   // Margin reveals the illustrative site, without changing BIM geometry.
   if(state.mode==='solid'&&state.floor==='all'){
-   const margin=Math.max(8,Math.max(b[3]-b[0],b[5]-b[2])*.14);
+   const margin=Math.max(3.5,Math.max(b[3]-b[0],b[5]-b[2])*.055);
    fly(frameBounds([b[0]-margin,b[1],b[2]-margin,b[3]+margin,b[4],b[5]+margin],aspect(),state.view));
   }else fly(frameBounds(b,aspect(),state.view));
  }
@@ -94,6 +96,15 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
   cancelFlight();unselect();state.floor=sensor.floor;state.selectedGuid=guid;state.mode=state.mode==='heatmap'?'heatmap':'xray';if(state.mode==='heatmap')state.metric=points.find(p=>p.guid===guid)?.sensorType||state.metric;state.cutaway=true;
   scope();scene.setObjectsSelected([id],true);
   fly(sensorFrame(sensor));return true;
+ }
+ function focusMaintenance(row){
+  if(!state.ready||!row)return false;
+  const level=levelFor(row.floor_level);
+  const b=maintenanceFrameBounds(row,points,navigation.sensors,level,guid=>roomFocus.bounds(guid));
+  if(!b||!floorIndex.get(row.floor_level)?.length)return false;
+  const frame=frameBounds(b,aspect(),'orbit');if(!frame)return false;
+  cancelFlight();unselect();state.floor=row.floor_level;state.view='orbit';state.mode='xray';state.cutaway=true;
+  scope();emit();fly(frame);return true;
  }
  function showFloor(id){
   if(id!=='all'&&!levelFor(id))return false;
@@ -146,6 +157,7 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
    // Build colour planes from actual IFC slab coverage for each storey.
    // For a storey without exported slab meshes, use its model AABB
    // instead of rendering a tiny circular sensor vicinity.
+   const geometryCache=new Map();
    const floorSurfaces=navigation.levels.filter(l=>/^Level_0[1-5]$/.test(l.id)).map(level=>{
     const ids=floorIndex.get(level.id)||[];
     const slabs=ids.filter(id=>/IfcSlab/.test(viewer.metaScene.metaObjects[id]?.type||''))
@@ -165,17 +177,21 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
      const b=sensor.roomAabb;
      return [sensor.guid,{positions:[b[0],b[1],b[2],b[3],b[4],b[5]]}];
     }));
+    const facadeIds=ids.filter(id=>/IfcWall|IfcWindow|IfcCurtainWall|IfcDoor/.test(viewer.metaScene.metaObjects[id]?.type||''));
+    const exactGrid=exactStoreyGrid(scene,slabIds,facadeIds,level.elevation,geometryCache);
+    console.info('[TwinLabs heatmap]',level.id,exactGrid.source,exactGrid.cellCount,'triangles');
     const clipped=limitFloorHeatmapToBuilding(trimSlabsToEnvelope(slabs,buildingEnvelope,1.1),monitoredSpaces);
-    if(clipped.length)return {floor:level.id,elevation:level.elevation,aabbs:clipped,facadeAabbs,source:'clipped-ifc-slab'};
-    if(!ids.length)return {floor:level.id,elevation:level.elevation,aabbs:[],facadeAabbs:[],source:'no-model-geometry'};
+    if(clipped.length)return {floor:level.id,elevation:level.elevation,exactGrid,aabbs:clipped,facadeAabbs,source:'clipped-ifc-slab'};
+    if(!ids.length)return {floor:level.id,elevation:level.elevation,exactGrid,aabbs:[],facadeAabbs:[],source:'no-model-geometry'};
     const fallback=buildingEnvelope.length?Array.from(scene.getAABB(ids.filter(id=>/IfcWall|IfcWindow|IfcCurtainWall|IfcColumn|IfcBeam|IfcDoor/.test(viewer.metaScene.metaObjects[id]?.type||'')))):Array.from(scene.getAABB(ids));
-    return {floor:level.id,elevation:level.elevation,aabbs:[fallback],facadeAabbs,source:'storey-architecture-bounds'};
+    return {floor:level.id,elevation:level.elevation,exactGrid,aabbs:[fallback],facadeAabbs,source:'storey-architecture-bounds'};
    });
+   geometryCache.clear();
    heatmap.setFloorSurfaces?.(floorSurfaces);
    const palette={wall:[.79,.84,.87],glazing:[.41,.65,.74],roof:[.42,.51,.58],floor:[.69,.72,.72],door:[.55,.63,.62],structure:[.69,.76,.80]};
    architecturalColours=Object.entries(palette).map(([type,rgb])=>({ids:byType.get(type)||[],rgb})).filter(group=>group.ids.length);
    scene.setObjectsColorized(markerIds,[.15,.85,.95]);state.foundMarkers=markerIds.length;state.ready=true;scope();fit();emit();
-  },focusSensor,showFloor,home,fit,setView,
+  },focusSensor,focusMaintenance,showFloor,home,fit,setView,
   setMode(mode){
    const next=['xray','heatmap'].includes(mode)?mode:'solid';
    // Keep the user's existing floor selection. Heatmap supports all floors
@@ -186,7 +202,7 @@ export function createNavigationController(viewer,{navigation,planes,onState=(_s
   setOpacity(value){state.opacity=xrayStyle(value).alpha;appearance();emit()},
   setRoomOutline(value){state.roomOutline=!!value;appearance();emit()},
   setFloorGuides(value){state.floorGuides=!!value;floorGuides.update(state.mode,state.floor,state.floorGuides);emit()},
-  setHeatmap(metric,readings){const changed=metric!==state.metric;state.metric=METRICS[metric]?metric:'temperature';heatReadings=readings||{};if(changed){unselect();pinSignature='';appearance();emit()}else refreshHeatmap()},
+  setHeatmap(metric,readings,events=heatEvents){const changed=metric!==state.metric;state.metric=METRICS[metric]?metric:'temperature';heatReadings=readings||{};heatEvents=events||[];if(changed){unselect();pinSignature='';appearance();emit()}else refreshHeatmap()},
   interact(){cancelFlight();emit()},
   zoom(factor){if(!state.ready||!Number.isFinite(factor))return;cancelFlight();const camera=viewer.camera;factor=Math.max(.7,Math.min(1.4,factor));if(state.view==='plan'){camera.ortho.scale=Math.max(2,Math.min(1500,camera.ortho.scale*factor))}else{const delta=Array.from(camera.eye,(v,i)=>v-camera.look[i]),distance=Math.hypot(...delta),target=Math.max(2,Math.min(1500,distance*factor));if(distance>0)camera.eye=Array.from(camera.look,(v,i)=>v+delta[i]*target/distance)}emit()},
   wheel(event){

@@ -15,35 +15,40 @@ import {makeSiteLayout,buildGrassFacets,buildGrassBaseBlocks,buildPavedPaths,bui
 export function createSiteLandscapeLayer(scene){
  const meshes=[],resources=[];
  const own=x=>(resources.push(x),x);
- const box=own(new ReadableGeometry(scene,buildBoxGeometry({xSize:1,ySize:1,zSize:1})));
- const crown=own(new ReadableGeometry(scene,buildSphereGeometry({radius:1,widthSegments:8,heightSegments:6})));
- const trunkGeometry=own(new ReadableGeometry(scene,buildFacetedFrustum(.94,.59,1,7)));
- const branchGeometry=own(new ReadableGeometry(scene,buildFacetedFrustum(.8,.35,1,6)));
- const coneGeometry=own(new ReadableGeometry(scene,buildFacetedFrustum(1,.035,1,7)));
- const shadeDisc=own(new ReadableGeometry(scene,buildFacetedFrustum(1,1,.015,12)));
- const mat=(rgb,{glow=.07,alpha=1,shininess=4}={})=>own(new PhongMaterial(scene,{
-  diffuse:rgb,ambient:rgb.map(v=>v*.63),emissive:rgb.map(v=>v*glow),
-  specular:[.055,.055,.055],shininess,backfaces:true,
+ const box=own(new ReadableGeometry(scene,buildBoxGeometry({xSize:.5,ySize:.5,zSize:.5})));
+ const crown=own(new ReadableGeometry(scene,buildSphereGeometry({radius:1,widthSegments:16,heightSegments:12})));
+ const trunkGeometry=own(new ReadableGeometry(scene,buildFacetedFrustum(.94,.59,1,10)));
+ const branchGeometry=own(new ReadableGeometry(scene,buildFacetedFrustum(.8,.35,1,8)));
+ const coneGeometry=own(new ReadableGeometry(scene,buildFacetedFrustum(1,.035,1,12)));
+ const shadeDisc=own(new ReadableGeometry(scene,buildFacetedFrustum(1,1,.015,24)));
+ const mat=(rgb,{glow=.018,alpha=1,shininess=4}={})=>own(new PhongMaterial(scene,{
+  diffuse:rgb,ambient:rgb.map(v=>v*.42),emissive:rgb.map(v=>v*glow),
+  specular:[.025,.025,.025],shininess,backfaces:true,
   alpha,alphaMode:alpha<1?'blend':'opaque'
  }));
+ // TwinLabs refined landscape: muted architectural palette (Option B).
+ // Colours are decorative, not a measured representation of the site.
+ // Close turf shades keep the existing mesh from looking like a patchwork.
  const turfColours=[
-  [.38,.64,.30],[.43,.69,.34],[.34,.59,.29],
-  [.41,.65,.32],[.46,.70,.37]
- ].map(rgb=>mat(rgb,{glow:.085}));
- const grassEdge=mat([.27,.46,.24]);
- const pathFoundation=mat([.68,.69,.65]);
+  [.265,.335,.235],[.280,.350,.250],[.255,.325,.230],
+  [.275,.342,.245],[.290,.360,.260]
+ ].map(rgb=>mat(rgb,{glow:.012}));
+ const grassEdge=mat([.205,.245,.190]);
+ // Neutral concrete, darker joints, and a restrained curb contrast.
+ const pathFoundation=mat([.300,.320,.330]);
  const stoneColours=[
-  [.89,.88,.82],[.85,.85,.81],[.92,.90,.85]
- ].map(rgb=>mat(rgb,{glow:.055}));
- const curbStone=mat([.67,.69,.66]);
- const trunk=mat([.47,.32,.22]),trunkLight=mat([.54,.37,.25]);
+  [.485,.500,.505],[.465,.480,.490],[.505,.520,.525]
+ ].map(rgb=>mat(rgb,{glow:.012}));
+ const curbStone=mat([.375,.395,.400]);
+ const trunk=mat([.275,.215,.160]),trunkLight=mat([.335,.265,.195]);
+ // Darker, naturally varied foliage; avoid bright lime-green highlights.
  const leaves=[
-  [.31,.55,.29],[.42,.66,.32],[.54,.72,.35],
-  [.25,.46,.29],[.37,.61,.34],[.60,.76,.41],
-  [.27,.52,.35],[.48,.68,.37]
- ].map(rgb=>mat(rgb,{glow:.075}));
- const treeShade=mat([.16,.31,.18],{glow:0,alpha:.19});
- const benchWood=mat([.64,.43,.29]),benchSupport=mat([.38,.41,.39]);
+  [.165,.270,.155],[.205,.315,.180],[.250,.350,.205],
+  [.145,.235,.150],[.185,.290,.175],[.270,.365,.220],
+  [.155,.260,.175],[.225,.330,.205]
+ ].map(rgb=>mat(rgb,{glow:.010}));
+ const treeShade=mat([.075,.105,.075],{glow:0,alpha:.26});
+ const benchWood=mat([.390,.265,.180]),benchSupport=mat([.260,.285,.285]);
  const make=(shape,material,position=[0,0,0],scale=[1,1,1],rotation=[0,0,0])=>{
   const mesh=new Mesh(scene,{
    geometry:shape,material,position,scale,rotation,
@@ -85,7 +90,7 @@ export function createSiteLandscapeLayer(scene){
  function plantPine(t,y){
   const h=t.height;
   make(trunkGeometry,trunk,[t.x,y+h*.36,t.z],[.12,h*.72,.12]);
-  // Three overlapping, 7-sided tapered tiers form a recognisable pine.
+  // Three overlapping, 12-sided tapered tiers form a recognisable pine.
   for(const [i,factor] of [[0,.46],[1,.33],[2,.25]]){
    const center=[.49,.68,.84][i],radius=t.spread*[1,.79,.56][i];
    make(coneGeometry,leaves[[0,3,6][i]+t.variant%2],

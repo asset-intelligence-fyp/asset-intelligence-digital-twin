@@ -1,0 +1,59 @@
+/* Entirely scoped; does not change the monitoring dashboard or saved theme. */
+.tl-welcome{position:relative;isolation:isolate;display:flex;flex-direction:column;min-height:100vh;min-height:100svh;width:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 53%,#222b37 0%,#121820 37%,#0a0d11 78%);color:#f4f6fa;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;letter-spacing:-.02em}
+.tl-welcome-header{width:min(1320px,100%);margin:0 auto;display:flex;justify-content:space-between;align-items:center;padding:25px clamp(24px,5vw,74px);z-index:2}
+.tl-welcome-brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:660;letter-spacing:-.05em}.tl-welcome-brand>svg{color:#a9d6df}.tl-welcome-brand>span>span{color:#a9d6df}
+.tl-welcome-kicker,.tl-welcome-eyebrow,.tl-welcome-model-note,.tl-welcome-footer{font-size:10px;letter-spacing:.18em;font-weight:600;color:#9ca8b9}
+.tl-welcome-hero{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;width:min(1100px,100%);margin:0 auto;padding:8px 22px 28px;text-align:center}
+.tl-welcome-copy{z-index:2;position:relative}.tl-welcome-eyebrow{color:#a9d6df;margin:0 0 11px}.tl-welcome-copy h1{font-size:clamp(48px,7vw,88px);line-height:.99;letter-spacing:-.068em;font-weight:690;margin:0;color:#f5f7fa}.tl-welcome-copy h1 span{color:#a5b5c9}.tl-welcome-subtitle{font-size:clamp(13px,1.5vw,17px);line-height:1.6;color:#b3bdcb;margin:14px 0 0;letter-spacing:-.015em}
+.tl-welcome-stage{position:relative;width:min(100%,960px);height:clamp(290px,46vh,520px);min-height:260px;margin:-7px auto 0;isolation:isolate}.tl-welcome-halo{position:absolute;inset:5% 10% 0;background:radial-gradient(ellipse,#6e9ac62b 0%,#354b6420 38%,transparent 72%);filter:blur(25px);pointer-events:none}.tl-welcome-plinth{position:absolute;left:20%;right:20%;bottom:4%;height:18%;border-radius:50%;background:radial-gradient(ellipse,#000b 0%,#0004 42%,transparent 70%);filter:blur(12px)}.tl-welcome-canvas{display:block;position:absolute;inset:0;width:100%;height:100%;background:transparent;z-index:1;pointer-events:none;outline:none}.tl-welcome-loading{position:absolute;inset:0;display:grid;place-content:center;color:#b3bdcb;font-size:14px;padding:24px;z-index:2}.tl-welcome-model-note{position:absolute;left:14px;bottom:10px;display:flex;align-items:center;gap:8px;z-index:2;font-size:9px}.tl-welcome-model-note span{width:6px;height:6px;border-radius:50%;background:#a9d6df}.tl-welcome-motion{position:absolute;right:12px;bottom:3px;z-index:2;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff2b;background:#141c27;color:#e4eaf2;cursor:pointer}.tl-welcome-motion:hover{background:#283442}
+.tl-welcome-actions{position:relative;z-index:2;margin:4px 0 0}.tl-welcome-enter{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:52px;padding:15px 28px;border-radius:999px;background:#e8edf5;color:#111820;text-decoration:none;font-size:15px;font-weight:650;letter-spacing:-.02em;box-shadow:0 6px 35px #88b6e322;transition:background .2s,transform .2s}.tl-welcome-enter:hover{background:white;transform:translateY(-2px)}.tl-welcome-enter:focus-visible,.tl-welcome-motion:focus-visible{outline:2px solid #a9d6df;outline-offset:5px}.tl-welcome-actions>p{color:#909cad;font-size:12px;line-height:1.5;margin:12px 0 0}
+.tl-welcome-footer{display:flex;justify-content:space-between;gap:16px;width:min(1320px,100%);margin:0 auto;padding:18px clamp(24px,5vw,74px);font-size:9px;color:#758295;letter-spacing:.12em}
+@media(max-width:600px){.tl-welcome-header{padding:20px 22px}.tl-welcome-kicker{font-size:8px}.tl-welcome-hero{padding:24px 15px 22px}.tl-welcome-copy h1{font-size:clamp(43px,12vw,66px)}.tl-welcome-stage{height:clamp(270px,40vh,380px);margin:7px auto 8px}.tl-welcome-footer{padding:16px 22px;font-size:8px}.tl-welcome-footer span:last-child{display:none}}
+@media(prefers-reduced-motion:reduce){.tl-welcome-enter{transition:none}.tl-welcome-enter:hover{transform:none}}
+
+/* Exhibition display v2: larger model, compact copy and larger entry target. */
+.tl-welcome-hero{width:min(1450px,100%);padding:5px 22px 20px}
+.tl-welcome-stage{width:min(100%,1320px);height:clamp(350px,54svh,740px);margin:-10px auto 0}
+.tl-welcome-copy h1{font-size:clamp(46px,6vw,82px)}
+.tl-welcome-subtitle{font-size:clamp(14px,1.6vw,19px);margin-top:10px}
+.tl-welcome-enter{min-height:58px;font-size:17px;padding:16px 33px}
+.tl-welcome-actions>p{font-size:13px;margin-top:10px}
+.tl-welcome-header{padding-top:18px;padding-bottom:18px}
+.tl-welcome-footer{padding-top:12px;padding-bottom:12px}
+.tl-return-welcome{margin-bottom:10px}
+@media(max-height:800px) and (min-width:601px){.tl-welcome-copy h1{font-size:clamp(42px,5.8vh,66px)}.tl-welcome-stage{height:clamp(270px,47svh,550px)}.tl-welcome-hero{padding-bottom:12px}.tl-welcome-header{padding-top:12px;padding-bottom:12px}.tl-welcome-footer{padding-top:8px;padding-bottom:8px}}
+@media(max-width:600px){.tl-welcome-copy h1{font-size:clamp(43px,11vw,65px)}.tl-welcome-stage{height:clamp(290px,43svh,450px);margin:6px auto 8px}.tl-welcome-hero{padding:18px 12px 20px}}
+
+/* Welcome X-ray showcase: compact return control; no operational UI changes. */
+.sidebar .sidebar-top .tl-return-compact{width:fit-content;max-width:calc(100% - 12px);min-height:30px;height:auto;margin:2px 6px 9px;padding:5px 8px;gap:6px;font-size:10.5px;font-weight:500;opacity:.8;border-radius:6px}
+.sidebar .sidebar-top .tl-return-compact:hover,.sidebar .sidebar-top .tl-return-compact:focus-visible{opacity:1}
+.sidebar .sidebar-top .tl-return-compact span{font-size:inherit;white-space:nowrap}
+.tl-welcome-model-note{font-size:10px;letter-spacing:.12em}
+@media(max-width:600px){.tl-welcome-model-note{font-size:8px;max-width:calc(100% - 65px);text-align:left;letter-spacing:.07em}}
+
+/* TwinLabs split showcase v3 — welcome only */
+.tl-welcome .tl-welcome-hero{width:min(1920px,100%);padding:0 clamp(10px,1.5vw,24px) 16px}
+.tl-welcome .tl-welcome-stage{width:100%;max-width:1860px;height:clamp(390px,60svh,850px);margin:-9px auto 0;min-height:0}
+.tl-welcome .tl-welcome-copy h1{font-size:clamp(45px,5.5vw,79px)}
+.tl-welcome .tl-welcome-header{padding-top:15px;padding-bottom:15px}
+.tl-welcome .tl-welcome-footer{padding-top:10px;padding-bottom:10px}
+.tl-welcome .tl-welcome-subtitle{font-size:clamp(14px,1.5vw,19px);margin-top:10px}
+.tl-welcome .tl-welcome-enter{font-size:17px;min-height:56px}
+.tl-welcome .tl-welcome-halo{inset:2% 3% 4%;background:radial-gradient(ellipse at 30% 55%,#7c98b425,transparent 49%),radial-gradient(ellipse at 73% 55%,#2ba9ba25,transparent 49%)}
+.tl-welcome .tl-welcome-plinth{left:4%;right:4%;bottom:6%;height:15%;opacity:.65}
+.tl-showcase-sensors{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0}
+.tl-showcase-sensor{position:absolute;display:block;width:clamp(8px,.67vw,12px);height:clamp(8px,.67vw,12px);transform:translate(-50%,-50%);border-radius:50%;background:var(--tl-core);border:1px solid var(--tl-highlight);box-shadow:0 0 5px var(--tl-core),0 0 13px var(--tl-core);animation:tl-showcase-core 2.8s ease-in-out infinite;animation-delay:var(--tl-pulse-delay,0s)}
+.tl-showcase-green{--tl-core:#32ed9b;--tl-highlight:#b0ffdd}
+.tl-showcase-red{--tl-core:#ff535f;--tl-highlight:#ffd2d4}
+.tl-showcase-sensor::after{content:'';position:absolute;inset:-3px;border:2px solid var(--tl-core);border-radius:50%;animation:tl-showcase-ring 2.8s ease-out infinite;animation-delay:var(--tl-pulse-delay,0s)}
+@keyframes tl-showcase-core{0%,100%{opacity:.78}45%{opacity:1;box-shadow:0 0 8px var(--tl-core),0 0 18px var(--tl-core)}}
+@keyframes tl-showcase-ring{0%{opacity:.85;transform:scale(.6)}82%,100%{opacity:0;transform:scale(2.65)}}
+.tl-showcase-paused .tl-showcase-sensor,.tl-showcase-paused .tl-showcase-sensor::after{animation-play-state:paused}
+.tl-showcase-model-labels{position:absolute;bottom:43px;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;pointer-events:none;opacity:0;z-index:2;gap:12px}
+.tl-showcase-model-labels span{color:#b9c8d8;font-size:clamp(10px,1.15vw,15px);font-weight:550;letter-spacing:.03em;text-align:center}
+.tl-showcase-model-labels span:last-child{color:#8fe6ef}
+.tl-welcome .tl-welcome-model-note{z-index:3;font-size:10px;letter-spacing:.08em;bottom:9px;left:12px}
+.tl-welcome .tl-welcome-motion{z-index:3}
+@media(max-height:800px) and (min-width:601px){.tl-welcome .tl-welcome-copy h1{font-size:clamp(40px,6.5vh,63px)}.tl-welcome .tl-welcome-stage{height:clamp(290px,54svh,600px)}.tl-welcome .tl-welcome-hero{padding-bottom:10px}}
+@media(max-width:600px){.tl-welcome .tl-welcome-copy h1{font-size:clamp(40px,10vw,61px)}.tl-welcome .tl-welcome-stage{height:clamp(260px,43svh,420px);margin:6px auto 0}.tl-welcome .tl-welcome-model-note{font-size:8px;max-width:calc(100% - 55px);text-align:left}.tl-showcase-model-labels{bottom:43px;gap:4px}.tl-showcase-sensor{width:7px;height:7px}}
+@media(prefers-reduced-motion:reduce){.tl-showcase-sensor,.tl-showcase-sensor::after{animation:none!important}.tl-showcase-sensor::after{opacity:.35}}

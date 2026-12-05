@@ -1,3 +1,4 @@
+import {SensorPlacementEditor,type WallPlacement} from './SensorPlacementEditor';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {Database,Radio,MapPin,Users,RefreshCw,Plus,Trash2,Save,Copy,ShieldCheck} from 'lucide-react';
 import './adminWorkspace.css';
@@ -71,6 +72,7 @@ export function AdminWorkspace(){
  const [sensorSearch,setSensorSearch]=useState(''),[showNew,setShowNew]=useState(false);
  const [sensorForm,setSensorForm]=useState<SensorForm>(baseSensor),[editing,setEditing]=useState<string|null>(null);
  const [editForm,setEditForm]=useState({location_code:'',measurement_type:'',unit:''});
+ const [newPlacement,setNewPlacement]=useState<WallPlacement|null>(null),[editPlacement,setEditPlacement]=useState<WallPlacement|null>(null);
 
  const [inviteEmail,setInviteEmail]=useState(''),[newInvite,setNewInvite]=useState('');
  const [emailDelivery,setEmailDelivery]=useState('');
@@ -81,8 +83,9 @@ export function AdminWorkspace(){
  const [announcementForm,setAnnouncementForm]=useState({title:'',body:'',status:'draft'}),[editingAnnouncement,setEditingAnnouncement]=useState<number|null>(null),[announcementStatusFilter,setAnnouncementStatusFilter]=useState('all');
  const [auditRows,setAuditRows]=useState<Rec[]>([]),[auditOffset,setAuditOffset]=useState(0),[auditSearch,setAuditSearch]=useState('');
  const [alertFilter,setAlertFilter]=useState('all');
- const [work,setWork]=useState({location_code:'',point_code:'',event_type:'Inspection',event_date:new Date().toISOString().slice(0,16),description:''});
+ const [work,setWork]=useState({location_code:'',point_code:'',event_type:'Inspection',event_date:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16),description:''});
  const [showWork,setShowWork]=useState(false);
+ const [workAnchor,setWorkAnchor]=useState<WallPlacement|null>(null),[placeWork,setPlaceWork]=useState(false);
  const [datasetName,setDatasetName]=useState('buildings'),[dataset,setDataset]=useState<DataSet|null>(null);
  const [offset,setOffset]=useState(0),[dataSearch,setDataSearch]=useState('');
  const notify=(e:unknown)=>{setError(e instanceof Error?e.message:String(e));setMessage('');};
@@ -110,7 +113,7 @@ export function AdminWorkspace(){
   try{const res=await request(url,send(method,payload));setMessage((res as {note?:string}).note||'Saved.');after?.();await refresh(tab);return true}
   catch(e){notify(e);return false}finally{setBusy(false)}
  }
- function startEdit(row:Rec){setReadingSensor('');setShowNew(false);setEditing(String(row.point_code));setEditForm({location_code:String(row.location_code),measurement_type:String(row.measurement_type),unit:String(row.unit)});window.scrollTo({top:0,behavior:'instant'})}
+ function startEdit(row:Rec){setReadingSensor('');setShowNew(false);setEditPlacement((row.viewer_placement as WallPlacement|null)||null);setEditing(String(row.point_code));setEditForm({location_code:String(row.location_code),measurement_type:String(row.measurement_type),unit:String(row.unit)});window.scrollTo({top:0,behavior:'instant'})}
  function closeSensorEdit(){setEditing(null);window.scrollTo({top:0,behavior:'instant'})}
  async function showSensorReadings(code:string,nextOffset=0){
   setReadingSensor(code);setReadingOffset(nextOffset);setReadingsLoading(true);setError('');
@@ -127,6 +130,8 @@ export function AdminWorkspace(){
  }
  const filtered=sensors.filter(r=>[r.point_code,r.display_name,r.measurement_type,r.location_code].some(v=>String(v).toLowerCase().includes(sensorSearch.toLowerCase())));
  const locations=overview?.locations||[];
+ const newLocation=locations.find(r=>r.location_code===sensorForm.location_code),editLocation=locations.find(r=>r.location_code===editForm.location_code);
+ const customEditing=!!editing&&!sensors.find(r=>r.point_code===editing)?.model_bound;
  return <section className="admin-workspace" aria-label="Administration workspace">
   <header className="aw-header"><div><h1>Administration</h1></div><div className="aw-head-actions"><span className="aw-status">PostgreSQL · digital_twin</span><button type="button" onClick={()=>void refresh()} disabled={busy}><RefreshCw size={15}/> Refresh</button></div></header>
   <div className="aw-frame"><nav className="aw-tabs" aria-label="Administration sections">{tabs.map(t=><button key={t.key} type="button" className={tab===t.key?'active':''} onClick={()=>{setError('');setMessage('');if(t.key!=='sensors'){closeSensorReadings();setEditing(null)}setTab(t.key)}}>{t.label}</button>)}</nav>
@@ -139,20 +144,21 @@ export function AdminWorkspace(){
    {name:'Readings',number:overview?.counts.readings??'—',icon:<Database size={20}/>}
   ].map(s=><div className="aw-stat" key={s.name}>{s.icon}<div><strong>{s.number}</strong><span>{s.name}</span></div></div>)}</div>
   <div className="aw-grid"><section className="aw-panel"><h2>Quick actions</h2><div className="aw-action-grid">
-   <button onClick={()=>{setTab('sensors');setShowNew(true)}}><Plus size={17}/> Add sensor</button>
+   <button onClick={()=>{setTab('sensors');setNewPlacement(null);setShowNew(true)}}><Plus size={17}/> Add sensor</button>
    <button onClick={()=>setTab('locations')}><MapPin size={17}/> View locations</button>
    <button onClick={()=>setTab('grant')}><ShieldCheck size={17}/> Invite a user</button>
    <button onClick={()=>setTab('data')}><Database size={17}/> View database</button>
-  </div></section><section className="aw-panel"><h2>System</h2><div className="aw-system-row"><span>Schema</span><strong>digital_twin</strong></div><div className="aw-system-row"><span>Built-in BIM sensors</span><strong>{overview?.fixedSensors.length??'—'}</strong></div><div className="aw-system-row"><span>Open invitations</span><strong>{overview?.counts.invites??'—'}</strong></div><p className="aw-footnote">Database-only sensors require a separate BIM/XKT mapping and simulator configuration before they appear in the building viewer.</p></section></div></div>}
-  {tab==='sensors'&&!readingSensor&&!editing&&<div className="aw-content"><div className="aw-toolbar"><input aria-label="Search sensors" placeholder="Search sensor, room or type" value={sensorSearch} onChange={e=>setSensorSearch(e.target.value)}/><button className="aw-primary" onClick={()=>{setShowNew(s=>!s);setEditing(null)}}><Plus size={15}/> Add sensor</button></div>
-   {showNew&&<form className="aw-panel aw-form" onSubmit={async(e:FormEvent)=>{e.preventDefault();const ok=await mutate('/api/admin/manage/sensors','POST',sensorForm,()=>{setShowNew(false);setSensorForm(baseSensor)});if(ok)await loadSensors()}}><h2>New sensor</h2><div className="aw-fields">
+  </div></section><section className="aw-panel"><h2>System</h2><div className="aw-system-row"><span>Schema</span><strong>digital_twin</strong></div><div className="aw-system-row"><span>Built-in BIM sensors</span><strong>{overview?.fixedSensors.length??'—'}</strong></div><div className="aw-system-row"><span>Open invitations</span><strong>{overview?.counts.invites??'—'}</strong></div><p className="aw-footnote">Custom sensors can be placed on BIM walls. They remain disconnected until a telemetry source is configured.</p></section></div></div>}
+  {tab==='sensors'&&!readingSensor&&!editing&&<div className="aw-content"><div className="aw-toolbar"><input aria-label="Search sensors" placeholder="Search sensor, room or type" value={sensorSearch} onChange={e=>setSensorSearch(e.target.value)}/><button className="aw-primary" onClick={()=>{setShowNew(s=>!s);setNewPlacement(null);setEditing(null)}}><Plus size={15}/> Add sensor</button></div>
+   {showNew&&<form className="aw-panel aw-form" onSubmit={async(e:FormEvent)=>{e.preventDefault();const ok=await mutate('/api/admin/manage/sensors','POST',{...sensorForm,viewer_placement:newPlacement},()=>{setShowNew(false);setSensorForm(baseSensor);setNewPlacement(null)});if(ok)await loadSensors()}}><h2>New sensor</h2><div className="aw-fields">
     <label>Sensor code<input required value={sensorForm.point_code} onChange={e=>setSensorForm({...sensorForm,point_code:e.target.value})} placeholder="TEMP-NEW-01"/></label>
-    <label>Location<select required value={sensorForm.location_code} onChange={e=>setSensorForm({...sensorForm,location_code:e.target.value})}><option value="">Choose location</option>{locations.map(r=><option key={String(r.location_code)} value={String(r.location_code)}>{String(r.display_name)}</option>)}</select></label>
+    <label>Location<select required value={sensorForm.location_code} onChange={e=>{setNewPlacement(null);setSensorForm({...sensorForm,location_code:e.target.value})}}><option value="">Choose location</option>{locations.map(r=><option key={String(r.location_code)} value={String(r.location_code)}>{String(r.display_name)}</option>)}</select></label>
     <label>Type<input required value={sensorForm.measurement_type} onChange={e=>setSensorForm({...sensorForm,measurement_type:e.target.value})}/></label>
     <label>Unit<input required value={sensorForm.unit} onChange={e=>setSensorForm({...sensorForm,unit:e.target.value})}/></label>
-   </div><div className="aw-actions"><button type="submit" className="aw-primary" disabled={busy}><Save size={14}/> Create</button><button type="button" onClick={()=>setShowNew(false)}>Cancel</button></div><p className="aw-footnote">The new sensor is saved to PostgreSQL with pending BIM mapping. It will not automatically appear inside the XKT model.</p></form>}
+   </div>{newLocation&&newLocation.building_code==='SNOWDON'&&<SensorPlacementEditor key={sensorForm.location_code} floor={String(newLocation.floor_level)} value={newPlacement} onChange={setNewPlacement} disabled={busy}/>}
+   <div className="aw-actions"><button type="submit" className="aw-primary" disabled={busy}><Save size={14}/> {newPlacement?'Create placed sensor':'Create database-only sensor'}</button><button type="button" onClick={()=>{setShowNew(false);setNewPlacement(null)}}>Cancel</button></div><p className="aw-footnote">Select a location in the BIM building to place the block on a wall. Saving without a wall selection creates a pending database-only record. Placed sensors do not receive telemetry yet.</p></form>}
    <div className="aw-panel aw-table-shell"><div className="aw-panel-head"><h2>Sensor registry</h2><span>{filtered.length} sensors</span></div><div className="aw-table-scroll"><table><thead><tr><th>Sensor</th><th>Location</th><th>Type</th><th>Unit</th><th>Mapping</th><th>Readings</th><th>Actions</th></tr></thead><tbody>{filtered.map(r=><tr key={String(r.point_code)}>
-    <td><strong>{String(r.point_code)}</strong></td><td>{String(r.display_name)}</td><td>{String(r.measurement_type)}</td><td>{String(r.unit)}</td><td><span className={r.model_bound?'aw-tag good':'aw-tag pending'}>{r.model_bound?'Built-in':'Pending BIM'}</span></td><td>{String(r.reading_count)}</td>
+    <td><strong>{String(r.point_code)}</strong></td><td>{String(r.display_name)}</td><td>{String(r.measurement_type)}</td><td>{String(r.unit)}</td><td><span className={r.model_bound?'aw-tag good':'aw-tag pending'}>{r.model_bound?'Built-in':r.viewer_placement?'Placed · not connected':'Pending BIM'}</span></td><td>{String(r.reading_count)}</td>
     <td className="aw-row-actions"><button onClick={()=>void showSensorReadings(String(r.point_code))}>Readings</button><button onClick={()=>startEdit(r)}>Edit</button><button disabled={Boolean(r.model_bound)||busy} title={r.model_bound?'Built-in BIM sensors are protected':'Remove database-only sensor'} onClick={async()=>{if(window.confirm('Delete '+r.point_code+'? Only unreferenced, database-only sensors can be removed.'))await mutate('/api/admin/manage/sensors/'+encodeURIComponent(String(r.point_code)),'DELETE')}}><Trash2 size={14}/></button></td>
    </tr>)}</tbody></table>{!filtered.length&&<p className="aw-empty">No matching sensors.</p>}</div></div>
   </div>}
@@ -161,12 +167,13 @@ export function AdminWorkspace(){
    <div className="aw-panel aw-form">
     <h2>Edit sensor · {editing}</h2>
     <div className="aw-fields">
-     <label>Location<select value={editForm.location_code} onChange={e=>setEditForm({...editForm,location_code:e.target.value})}>{locations.map(r=><option key={String(r.location_code)} value={String(r.location_code)}>{String(r.display_name)}</option>)}</select></label>
+     <label>Location<select value={editForm.location_code} onChange={e=>{setEditPlacement(null);setEditForm({...editForm,location_code:e.target.value})}}>{locations.map(r=><option key={String(r.location_code)} value={String(r.location_code)}>{String(r.display_name)}</option>)}</select></label>
      <label>Type<input value={editForm.measurement_type} onChange={e=>setEditForm({...editForm,measurement_type:e.target.value})}/></label>
      <label>Unit<input value={editForm.unit} onChange={e=>setEditForm({...editForm,unit:e.target.value})}/></label>
     </div>
-    <div className="aw-actions"><button className="aw-primary" disabled={busy} onClick={async()=>{if(await mutate('/api/admin/manage/sensors/'+encodeURIComponent(editing),'PATCH',editForm))closeSensorEdit()}}><Save size={14}/> Save changes</button><button type="button" disabled={busy} onClick={closeSensorEdit}>Cancel</button></div>
-    <p className="aw-footnote">Each save requires administrator password confirmation. Changing metadata does not rewrite the fixed simulator registry or relocate IFC geometry.</p>
+    {customEditing&&editLocation&&editLocation.building_code==='SNOWDON'&&<SensorPlacementEditor key={editing+'|'+editForm.location_code} floor={String(editLocation.floor_level)} value={editPlacement} onChange={setEditPlacement} disabled={busy}/>}
+    <div className="aw-actions"><button className="aw-primary" disabled={busy} onClick={async()=>{if(await mutate('/api/admin/manage/sensors/'+encodeURIComponent(editing),'PATCH',customEditing?{...editForm,viewer_placement:editPlacement}:editForm))closeSensorEdit()}}><Save size={14}/> Save changes</button><button type="button" disabled={busy} onClick={closeSensorEdit}>Cancel</button></div>
+    <p className="aw-footnote">Each save requires administrator password confirmation. Custom wall placements are persisted; built-in BIM geometry and the fixed simulator registry remain unchanged.</p>
    </div>
   </div>}
   {tab==='sensors'&&readingSensor&&<div className="aw-content" aria-label="Sensor reading details">
@@ -200,13 +207,15 @@ export function AdminWorkspace(){
   </div>}
   {tab==='maintenance'&&<div className="aw-content">
    <div className="aw-toolbar"><span className="aw-status">{maintenance.length} maintenance records</span><button className="aw-primary" onClick={()=>setShowWork(x=>!x)}><Plus size={14}/> New work</button></div>
-   {showWork&&<form className="aw-panel aw-form" onSubmit={async(e:FormEvent)=>{e.preventDefault();const payload={...work,event_date:new Date(work.event_date).toISOString()};const ok=await mutate('/api/admin/manage/maintenance','POST',payload);if(ok){setShowWork(false);setWork({...work,description:''})}}}><h2>Schedule maintenance</h2><div className="aw-fields">
-    <label>Location<select required value={work.location_code} onChange={e=>setWork({...work,location_code:e.target.value,point_code:''})}><option value="">Choose location</option>{locations.map(l=><option value={String(l.location_code)} key={String(l.location_code)}>{String(l.display_name)}</option>)}</select></label>
+   {showWork&&<form className="aw-panel aw-form" onSubmit={async(e:FormEvent)=>{e.preventDefault();if(placeWork&&!workAnchor){setError('Click a wall to place the note, or hide the placement editor to save location-only work.');return}const payload={...work,event_date:new Date(work.event_date).toISOString(),viewer_anchor:workAnchor};const ok=await mutate('/api/admin/manage/maintenance','POST',payload);if(ok){setShowWork(false);setWork({...work,description:''});setWorkAnchor(null);setPlaceWork(false)}}}><h2>Schedule maintenance</h2><div className="aw-fields">
+    <label>Location<select required value={work.location_code} onChange={e=>{setWorkAnchor(null);setPlaceWork(false);setWork({...work,location_code:e.target.value,point_code:''})}}><option value="">Choose location</option>{locations.map(l=><option value={String(l.location_code)} key={String(l.location_code)}>{String(l.display_name)}</option>)}</select></label>
     <label>Sensor (optional)<select value={work.point_code} onChange={e=>setWork({...work,point_code:e.target.value})}><option value="">No specific sensor</option>{sensors.filter(r=>r.location_code===work.location_code).map(r=><option value={String(r.point_code)} key={String(r.point_code)}>{String(r.point_code)}</option>)}</select></label>
     <label>Work type<input required value={work.event_type} onChange={e=>setWork({...work,event_type:e.target.value})}/></label>
     <label>Date<input required type="datetime-local" value={work.event_date} onChange={e=>setWork({...work,event_date:e.target.value})}/></label>
-   </div><label>Work description<input required value={work.description} onChange={e=>setWork({...work,description:e.target.value})}/></label><div className="aw-actions"><button type="submit" className="aw-primary" disabled={busy}><Save size={14}/> Create work</button><button type="button" onClick={()=>setShowWork(false)}>Cancel</button></div></form>}
-   <div className="aw-panel aw-table-shell"><div className="aw-panel-head"><h2>Maintenance</h2><span>Newest first</span></div><div className="aw-table-scroll"><table><thead><tr><th>ID</th><th>Location</th><th>Type</th><th>Due</th><th>Description</th><th>Status</th></tr></thead><tbody>{maintenance.map(m=><tr key={String(m.maintenance_id)}><td>{String(m.maintenance_id)}</td><td>{String(m.display_name)}</td><td>{String(m.event_type)}</td><td>{new Date(String(m.event_date)).toLocaleString()}</td><td title={String(m.description)}>{brief(m.description)}</td><td><select aria-label={'Maintenance status '+m.maintenance_id} disabled={busy} value={String(m.maintenance_status)} onChange={e=>void mutate('/api/admin/manage/maintenance/'+m.maintenance_id,'PATCH',{maintenance_status:e.target.value})}>{['Scheduled','In Progress','Completed','Cancelled'].map(st=><option key={st}>{st}</option>)}</select></td></tr>)}</tbody></table>{!maintenance.length&&<p className="aw-empty">No maintenance records yet.</p>}</div></div>
+   </div><label>Work description<input required value={work.description} onChange={e=>setWork({...work,description:e.target.value})}/></label>
+    {locations.some(l=>l.location_code===work.location_code&&l.building_code==='SNOWDON')&&<><div className="aw-actions"><button type="button" disabled={busy} onClick={()=>setPlaceWork(v=>!v)}>{placeWork?'Hide placement editor':'Attach note to a BIM wall'}</button>{workAnchor&&<button type="button" onClick={()=>{setWorkAnchor(null);setPlaceWork(false)}}>Remove wall anchor</button>}</div>{placeWork&&<SensorPlacementEditor key={'maintenance|'+work.location_code} floor={String(locations.find(l=>l.location_code===work.location_code)?.floor_level)} value={workAnchor} onChange={setWorkAnchor} purpose="maintenance" disabled={busy}/>}</>}
+    <p className="aw-footnote">{workAnchor?'Wall annotation will be saved.':work.point_code?'The note will use the selected sensor position if mapped.':'Location-only work stays in the maintenance list until a spatial anchor is supplied.'}</p><div className="aw-actions"><button type="submit" className="aw-primary" disabled={busy}><Save size={14}/> Create work</button><button type="button" onClick={()=>{setShowWork(false);setWorkAnchor(null);setPlaceWork(false)}}>Cancel</button></div></form>}
+   <div className="aw-panel aw-table-shell"><div className="aw-panel-head"><h2>Maintenance</h2><span>Newest first</span></div><div className="aw-table-scroll"><table><thead><tr><th>ID</th><th>Location</th><th>Type</th><th>Due</th><th>Description</th><th>Status</th></tr></thead><tbody>{maintenance.map(m=><tr key={String(m.maintenance_id)}><td>{String(m.maintenance_id)}</td><td>{String(m.display_name)}</td><td>{String(m.event_type)}</td><td>{new Date(String(m.event_date)).toLocaleString()}</td><td title={String(m.description)}>{brief(m.description)}<small style={{display:'block',opacity:.7}}>{m.viewer_anchor?'Wall annotation':m.point_code?'Sensor-linked':'Location only'}</small></td><td><select aria-label={'Maintenance status '+m.maintenance_id} disabled={busy} value={String(m.maintenance_status)} onChange={e=>void mutate('/api/admin/manage/maintenance/'+m.maintenance_id,'PATCH',{maintenance_status:e.target.value})}>{['Scheduled','In Progress','Completed','Cancelled'].map(st=><option key={st}>{st}</option>)}</select></td></tr>)}</tbody></table>{!maintenance.length&&<p className="aw-empty">No maintenance records yet.</p>}</div></div>
   </div>}
 
   {tab==='accounts'&&<div className="aw-content">

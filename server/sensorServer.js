@@ -5,10 +5,13 @@ import {registerAdminDatabase} from './adminDatabase.js';
 import {registerAdminManagement} from './adminManagement.js';
 import express from 'express';
 import {normalizeSimulation,registerSimulationControls} from './hybridContract.js';
+import {registerOperationalContext} from './operationalContext.js';
+import {registerOperationalForecast} from './operationalForecast.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {createLatencyMetrics} from './latencyMetrics.js';
 import {registerRoomAssistant} from './roomAssistant.js';
+import {registerResearchForecast} from './researchForecast.js';
 import {registerE8AMonitoring} from './e8aMonitoring.js';
 import cors from 'cors';import dotenv from 'dotenv';import pg from 'pg';
 import path from 'node:path';import fs from 'node:fs';import {fileURLToPath} from 'node:url';
@@ -29,6 +32,8 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
  const send=(res,text)=>{if(res.destroyed)return;try{if(!res.write(text)){res.end();clients.delete(res)}}catch{clients.delete(res)}};
  const control=(name,data)=>{for(const [res] of clients)send(res,`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)};
  const historyFor=async(codes=null,db=pool)=>{if(db&&activeReplay===undefined){const saved=await db.query(`SELECT replay_id FROM ${ACTIVE_SCHEMA}.sensor_readings ORDER BY received_at DESC LIMIT 1`);activeReplay=saved.rows[0]?.replay_id??null;}return db?(await db.query(`SELECT point_code,reading_timestamp AS timestamp,reading_value::float8 AS value,quality FROM (SELECT * FROM ${ACTIVE_SCHEMA}.sensor_readings WHERE replay_id IS NOT DISTINCT FROM $1${codes?' AND point_code=ANY($2::text[])':''} ORDER BY reading_timestamp DESC LIMIT 18000) r ORDER BY reading_timestamp`,codes?[activeReplay,codes]:[activeReplay])).rows:memory.filter(r=>r.replay_id===activeReplay&&(!codes||codes.includes(r.point_code))).slice().sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));};
+ const operational=registerOperationalContext(app,{pool,schema:ACTIVE_SCHEMA,getReplay:async()=>{if(activeReplay===undefined)await historyFor();return activeReplay??null;}});
+ registerOperationalForecast(app,{pool,schema:ACTIVE_SCHEMA,getSource:()=>lastSource});
  app.get('/api/health',async(_req,res)=>{try{
   let timescale={installed:false,version:null,hypertable:false};
   if(pool){
@@ -92,6 +97,7 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
    const priorHistory=await historyFor(null,client||pool);
    if(pool){
     for(const r of batch)await client.query(`INSERT INTO ${ACTIVE_SCHEMA}.sensor_readings(point_code,reading_timestamp,reading_value,quality,replay_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(point_code,reading_timestamp) DO UPDATE SET reading_value=EXCLUDED.reading_value,quality=EXCLUDED.quality,replay_id=EXCLUDED.replay_id,received_at=clock_timestamp()`,[r.point_code,r.timestamp,r.value,r.quality,replay]);
+    if(simulation)await operational.persist(client,replay,batch[0].timestamp,req.body.sequence,simulation);
     alertChanges=await alerts.process(client,batch,replay===activeReplay?priorHistory:[],replay);
     await client.query('COMMIT');
    }else{
@@ -100,6 +106,7 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
     const keys=new Set(batch.map(r=>`${r.point_code}|${r.timestamp}`));
     memory=memory.filter(r=>!keys.has(`${r.point_code}|${r.timestamp}`));
     memory.push(...batch.map(r=>({...r,replay_id:replay})));memory=memory.slice(-18000);
+    if(simulation)await operational.persist(null,replay,batch[0].timestamp,req.body.sequence,simulation);
    }
    const changed=replay!==activeReplay;
    if(changed){activeReplay=replay;received.clear();ring.length=0;control('source-reset',{replay_id:replay})}
@@ -146,6 +153,7 @@ export function createSensorApp({pool=null,schema=DEFAULT_SCHEMA}={}) {
   getAlerts:()=>alerts.list(pool),getE8A:()=>e8a.state()
  });
  registerRoomAssistant(app,{getHistory:codes=>historyFor(codes)});
+ registerResearchForecast(app);
  const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
  if(fs.existsSync(path.join(root,'dist')))app.use(express.static(path.join(root,'dist')));
  return app;

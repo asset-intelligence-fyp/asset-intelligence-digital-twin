@@ -1,3 +1,5 @@
+import {readMaintenance} from './maintenanceAnnotations.js';
+import {placementFor} from './placementContract.js';
 import {randomBytes,createHash,scryptSync} from 'node:crypto';
 import {requireAdmin,requireConfirmedAdmin} from './adminAuth.js';
 import {registry} from './sensorContract.js';
@@ -19,6 +21,18 @@ async function audit(client,actor,action,target,detail={}){
 }
 function transaction(pool,fn){return (async()=>{const c=await pool.connect();try{await c.query('BEGIN');const out=await fn(c);await c.query('COMMIT');return out}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}})();}
 export function registerAdminManagement(app,pool,schema='digital_twin'){
+ app.get('/api/maintenance',safe(async(_req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!pool||schema!=='digital_twin')return res.json({rows:[]});
+  res.json({rows:await readMaintenance(pool)});
+ }));
+ // The normal dashboard is public; expose only the spatial display records, never credentials or raw admin data.
+ app.get('/api/sensor-placements',safe(async(_req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  if(!pool||schema!=='digital_twin')return res.json({rows:[]});
+  const r=await pool.query(`SELECT r.point_code,r.floor_level,r.measurement_type,r.viewer_placement FROM digital_twin.sensor_registry r JOIN digital_twin.monitoring_locations l USING(location_code) WHERE r.viewer_placement IS NOT NULL AND l.building_code='SNOWDON' ORDER BY r.point_code LIMIT 1000`);
+  res.json({rows:r.rows.filter(row=>!fixed.has(row.point_code))});
+ }));
  app.get('/api/admin/manage/overview',requireAdmin,safe(async(req,res)=>{
   if(!enabled(pool,schema,res))return;
   const [counts,locations,buildings]=await Promise.all([
@@ -36,7 +50,7 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
  app.get('/api/admin/manage/sensors',requireAdmin,safe(async(req,res)=>{
   if(!enabled(pool,schema,res))return;
   const data=await pool.query(`SELECT r.point_code,r.location_code,r.floor_level,r.measurement_type,r.unit,
-   r.mapping_status,r.simulator_room_id,r.ifc_sensor_id,r.ifc_global_id,
+   r.mapping_status,r.simulator_room_id,r.ifc_sensor_id,r.ifc_global_id,r.viewer_placement,
    l.display_name, (SELECT count(*)::int FROM digital_twin.sensor_readings d WHERE d.point_code=r.point_code) reading_count
    FROM digital_twin.sensor_registry r JOIN digital_twin.monitoring_locations l USING(location_code)
    ORDER BY r.location_code,r.point_code LIMIT 1000`);
@@ -52,22 +66,25 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
   if(!validCode(point_code)||!location_code||!measurement_type||!unit)return res.status(400).json({error:'Valid sensor code, location, type and unit are required.'});
   if(fixed.has(point_code))return res.status(409).json({error:'This is a built-in sensor. Edit its metadata instead.'});
   await transaction(pool,async c=>{
-   const loc=await c.query('SELECT floor_level FROM digital_twin.monitoring_locations WHERE location_code=$1',[location_code]);
+   const loc=await c.query('SELECT floor_level,building_code FROM digital_twin.monitoring_locations WHERE location_code=$1',[location_code]);
    if(!loc.rowCount){const e=new Error('Unknown location');e.code='22P02';throw e}
+   const placement=placementFor(b.viewer_placement,loc.rows[0]);
    await c.query(`INSERT INTO digital_twin.sensor_registry
-    (point_code,location_code,floor_level,measurement_type,unit,simulator_room_id,ifc_sensor_id,ifc_global_id,mapping_status)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending_bim_mapping')`,
-   [point_code,location_code,loc.rows[0].floor_level,measurement_type,unit,simulator_room_id,ifc_sensor_id,ifc_global_id]);
-   await audit(c,req.admin.username,'sensor.create',point_code,{location_code});
+    (point_code,location_code,floor_level,measurement_type,unit,simulator_room_id,ifc_sensor_id,ifc_global_id,mapping_status,viewer_placement)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+   [point_code,location_code,loc.rows[0].floor_level,measurement_type,unit,simulator_room_id,ifc_sensor_id,ifc_global_id,placement?'viewer_placed':'pending_bim_mapping',placement?JSON.stringify(placement):null]);
+   await audit(c,req.admin.username,'sensor.create',point_code,{location_code,placement});
   });
-  res.status(201).json({ok:true,note:'Database sensor created. It is not in the fixed simulator or XKT model until both are updated.'});
+  res.status(201).json({ok:true,note:b.viewer_placement?'Sensor placed and saved. Not connected to telemetry.':'Database-only sensor created; pending wall placement.'});
  }));
  app.patch('/api/admin/manage/sensors/:code',requireAdmin,requireConfirmedAdmin,safe(async(req,res)=>{
   if(!enabled(pool,schema,res))return;
   const code=req.params.code,b=req.body||{};
   const allowed=['location_code','measurement_type','unit'];
   const changes=allowed.filter(k=>Object.hasOwn(b,k));
-  if(!changes.length)return res.status(400).json({error:'No editable sensor fields supplied.'});
+  const hasPlacement=Object.hasOwn(b,'viewer_placement');
+  if(hasPlacement&&fixed.has(code))return res.status(409).json({error:'Built-in BIM sensors cannot be relocated.'});
+  if(!changes.length&&!hasPlacement)return res.status(400).json({error:'No editable sensor fields supplied.'});
   const values=changes.map(k=>clean(b[k],k==='unit'?24:80));
   if(values.some(x=>!x))return res.status(400).json({error:'Sensor fields cannot be empty.'});
   const changed=await transaction(pool,async c=>{
@@ -77,10 +94,21 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
    let floor=current.rows[0].floor_level;
    if(i>=0){const loc=await c.query('SELECT floor_level FROM digital_twin.monitoring_locations WHERE location_code=$1',[values[i]]);if(!loc.rowCount)return null;floor=loc.rows[0].floor_level;}
    const set=changes.map((k,i)=>k+'=$'+(i+1));
-   set.push('floor_level=$'+(values.length+1));
-   const query=`UPDATE digital_twin.sensor_registry SET ${set.join(',')} WHERE point_code=$${values.length+2} RETURNING point_code`;
-   const updated=await c.query(query,[...values,floor,code]);
-   await audit(c,req.admin.username,'sensor.update',code,{previous:Object.fromEntries(changes.map(k=>[k,current.rows[0][k]])),new:Object.fromEntries(changes.map((k,i)=>[k,values[i]]))});
+   const metadataValues=[...values];
+   let placementChanged=false,placement=null;
+   if(!fixed.has(code)&&(hasPlacement||(i>=0&&values[i]!==current.rows[0].location_code))){
+    const targetLocation=i>=0?values[i]:current.rows[0].location_code;
+    const loc=await c.query('SELECT floor_level,building_code FROM digital_twin.monitoring_locations WHERE location_code=$1',[targetLocation]);
+    if(!loc.rowCount)return null;
+    placement=placementFor(hasPlacement?b.viewer_placement:null,loc.rows[0]);placementChanged=true;
+    metadataValues.push(placement?JSON.stringify(placement):null);set.push('viewer_placement=$'+metadataValues.length+'::jsonb');
+    metadataValues.push(placement?'viewer_placed':'pending_bim_mapping');set.push('mapping_status=$'+metadataValues.length);
+   }
+   metadataValues.push(floor);set.push('floor_level=$'+metadataValues.length);
+   metadataValues.push(code);
+   const query=`UPDATE digital_twin.sensor_registry SET ${set.join(',')} WHERE point_code=$${metadataValues.length} RETURNING point_code`;
+   const updated=await c.query(query,metadataValues);
+   await audit(c,req.admin.username,'sensor.update',code,{previous:Object.fromEntries(changes.map(k=>[k,current.rows[0][k]])),new:Object.fromEntries(changes.map((k,i)=>[k,values[i]])),...(placementChanged?{placement}: {})});
    return updated.rows[0];
   });
   if(!changed)return res.status(404).json({error:'Sensor or target location not found.'});
@@ -306,7 +334,7 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
  app.get('/api/admin/manage/maintenance',requireAdmin,safe(async(req,res)=>{
   if(!enabled(pool,schema,res))return;
   const r=await pool.query(`SELECT m.maintenance_id,m.location_code,m.point_code,m.event_type,m.event_date,
-    m.description,m.maintenance_status,m.performed_by,m.created_at,
+    m.description,m.maintenance_status,m.performed_by,m.created_at,m.viewer_anchor,
     l.display_name
     FROM digital_twin.maintenance_events m JOIN digital_twin.monitoring_locations l USING(location_code)
     ORDER BY m.event_date DESC,m.maintenance_id DESC LIMIT 250`);
@@ -321,12 +349,15 @@ export function registerAdminManagement(app,pool,schema='digital_twin'){
   const result=await transaction(pool,async c=>{
    const point=point_code?await c.query('SELECT location_code FROM digital_twin.sensor_registry WHERE point_code=$1',[point_code]):null;
    if(point_code&&(!point?.rowCount||point.rows[0].location_code!==location_code))return null;
-   const row=await c.query(`INSERT INTO digital_twin.maintenance_events(location_code,point_code,event_type,event_date,description)
-    VALUES($1,$2,$3,$4,$5) RETURNING maintenance_id`,[location_code,point_code||null,event_type,date,description]);
-   await audit(c,req.admin.username,'maintenance.create',String(row.rows[0].maintenance_id),{location_code});
+    const loc=await c.query('SELECT floor_level,building_code FROM digital_twin.monitoring_locations WHERE location_code=$1',[location_code]);
+    if(!loc.rowCount)return null;
+    const anchor=placementFor(b.viewer_anchor,loc.rows[0]);
+    const row=await c.query(`INSERT INTO digital_twin.maintenance_events(location_code,point_code,event_type,event_date,description,viewer_anchor)
+     VALUES($1,$2,$3,$4,$5,$6::jsonb) RETURNING maintenance_id`,[location_code,point_code||null,event_type,date,description,anchor?JSON.stringify(anchor):null]);
+   await audit(c,req.admin.username,'maintenance.create',String(row.rows[0].maintenance_id),{location_code,wall_annotation:!!anchor});
    return row.rows[0];
   });
-  if(!result)return res.status(400).json({error:'The selected sensor does not belong to that location.'});
+  if(!result)return res.status(400).json({error:'The selected location is invalid or the sensor does not belong to that location.'});
   res.status(201).json({ok:true,id:result.maintenance_id});
  }));
  app.patch('/api/admin/manage/maintenance/:id',requireAdmin,requireConfirmedAdmin,safe(async(req,res)=>{

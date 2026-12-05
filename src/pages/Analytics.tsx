@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { OperationalForecast } from './OperationalForecast';
 import { BrainCircuit, Database, ShieldCheck, Sparkles, ClipboardCheck, History, Info, Thermometer, Wind, Droplets, Zap } from 'lucide-react';
 import { useTwin, type Reading } from '../services/twin';
 
@@ -48,43 +49,73 @@ function ObservedChart({ rows, unit, digits, label }: { rows: Reading[]; unit: s
   </div>;
 }
 
-export function Analytics() {
-  const { readings, history, demo, replayTime } = useTwin();
-  const [metric, setMetric] = useState<Metric>('temperature');
-  const [room, setRoom] = useState<Room>('OPEN');
-  const [limit, setLimit] = useState(60);
-  const m = metrics[metric];
-  const code = metric === 'energy' ? 'PWR-L03-PWR-POINT-01' : `${m.prefix}-L03-${room}-01`;
-  const location = metric === 'energy' ? 'Floor-level power meter' : room === 'OPEN' ? 'Open office' : 'Meeting room';
-  const current = readings[code];
-  const rows = useMemo(() => history.filter(r=>r.point_code===code && Number.isFinite(Date.parse(r.timestamp))).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-limit),[history, code, limit]);
-  const Icon = m.icon;
-  const mode = demo ? 'Demonstration data' : replayTime !== null ? 'Replay view' : 'Simulated sensor data';
-  return <div className="analytics-page af-page">
-    <style>{css}</style>
-    <section className="surface af-shell" aria-label="AI Forecasting">
-      <header className="af-heading"><div><h1>AI Forecasting</h1><p>Predictive building intelligence · Qwen3 research integration</p></div><BrainCircuit size={25}/></header>
-      <div className="af-notice"><Info size={15}/><span>Forecasting interface is ready for integration. The observed chart uses {mode.toLowerCase()}; no future values are generated yet.</span></div>
-      <div className="af-section-head"><h2>Forecast Explorer</h2><span className="af-tag">Integration preview</span></div>
-      <div className="af-tabs" role="group" aria-label="Forecast metric">{(Object.keys(metrics) as Metric[]).map(k=><button type="button" key={k} aria-pressed={metric===k} onClick={()=>setMetric(k)}>{metrics[k].label}</button>)}</div>
-      <div className="af-controls"><label>Location<select value={room} onChange={e=>setRoom(e.target.value as Room)} disabled={metric==='energy'}><option value="OPEN">Open office</option><option value="MEET">Meeting room</option></select>{metric==='energy'&&<small>Energy uses one floor-level meter.</small>}</label><label>Observed history<select value={limit} onChange={e=>setLimit(Number(e.target.value))}><option value={30}>Last 30 samples</option><option value={60}>Last 60 samples</option><option value={120}>Last 120 samples</option></select></label><div className="af-horizon"><span>Planned forecast horizon</span><strong>One month</strong></div></div>
-      <section className="af-panel">
-        <div className="af-section-head"><div><h2>{m.label} Forecast</h2><p>{location} · {metric==='energy'?'Observed power and monthly energy outlook':'Observed sensor history and monthly outlook'}</p></div><span className="af-unit">Unit: {m.unit}</span></div>
-        <div className="af-values"><div><span>Latest observed {metric==='energy'?'power':'reading'}</span><strong>{typeof current?.value==='number'&&Number.isFinite(current.value)?`${current.value.toFixed(m.digits)} ${m.unit}`:'Unavailable'}</strong><small>{current?dateLabel(Date.parse(current.timestamp))+' MYT':'No reading yet'}</small></div><div><span>Next-month projection</span><strong>Not generated</strong><small>{m.target}</small></div></div>
-        <div className="af-legend"><span><i className="af-dot observed"/>Observed</span><span><i className="af-dot projected"/>Forecast (pending)</span></div>
-        <ObservedChart rows={rows} unit={m.unit} digits={m.digits} label={m.label}/>
-        <div className="af-forecast-placeholder"><span><i className="af-dot projected"/> No forecast available</span><p>After the forecasting backend is connected, this section will display the actual monthly aggregate. A daily or hourly forecast line requires a separate model output and validation.</p></div>
-        <div className="af-evidence"><div><Database size={16}/><div><h3>Planned forecast inputs</h3><p>{m.inputs}</p></div></div><div><ShieldCheck size={16}/><div><h3>Forecast validation</h3><p>Not yet evaluated through this website. The final integration will show the model, generation time, reference history coverage, MAE/RMSE and comparison with baseline forecasts for the same target.</p></div></div></div>
-      </section>
-      <div className="af-insights-title"><div><h2>AI Forecast Insights</h2><p>Interpretations derived from genuine forecast evidence</p></div><Sparkles size={20}/></div>
-      <section className="af-panel af-insight"><Icon size={20}/><div><h3>{m.label} Forecast · Key finding</h3><p>No LLM forecast has been generated. An interpretation will be shown here once the selected metric has a valid prediction and supporting evidence.</p><small>No automated diagnosis or forecast is claimed.</small></div></section>
-      <div className="af-bottom"><section className="af-panel"><h3><ClipboardCheck size={16}/> Manager action</h3><p>Forecast-specific recommended checks will appear after the evidence has been evaluated.</p></section><section className="af-panel"><h3><History size={16}/> Forecast history</h3><p>No forecasts are recorded by this page yet. Future predictions should be stored with their issue date and compared with subsequent observations.</p></section></div>
-    </section>
-  </div>;
+type Method = 'original' | 'structured' | 'analogue' | 'agentic';
+const methodNames:Record<Method,string>={original:'Original prompt',structured:'Structured history',analogue:'Analogue RAG',agentic:'Agentic RAG'};
+type Model = 'qwen3:1.7b' | 'qwen3:4b';
+type Values = Record<Metric, number>;
+type ResearchCase = {case_id:string;room_id:string;forecast_start:string;forecast_end_exclusive:string;observed_start:string;observed_end:string;history_days:number;weeks:{start:string;end:string;days:number;sensor_means:Values}[];reference:Values;calendar:{days:number;planned_workdays:number;public_holidays:number;future_actual_values_available:boolean}};
+type Forecast = {status:'valid';case_id:string;model:Model;forecast_start:string;forecast_end_exclusive:string;generated_at:string;predictions:Values;interpretation:string;assumptions:string[];latency_ms:number;method:Method;tool_calls:number;llm_calls:number;evidence_ids:string[];citation_verified?:boolean;tool_trace:{id:string;tool:string;metric:string;window_days:number;reason:string;source:string}[]};
+type Validation = {scope:string;valid_cases:number;scheduled_cases:number;by_metric:Record<Metric,{llm:{mae:number|null;rmse:number|null;n:number};last_31d:{mae:number|null}}>};
+const storageKey='twinlabs-research-forecast-history-v2';
+const getJson=async (url:string, init?:RequestInit)=>{const response=await fetch(url,init);const data=await response.json().catch(()=>({error:`HTTP ${response.status}: forecast API did not return JSON. Restart the website backend.`}));if(!response.ok)throw Error(data.error||`HTTP ${response.status}`);return data;};
+const forecastUnit=(metric:Metric)=>metric==='energy'?'kWh/day':metrics[metric].unit;
+const checkText:Record<Metric,string>={temperature:'Review cooling schedule, temperature trends and anticipated outdoor conditions.',co2:'Review occupancy patterns and ventilation performance; verify the CO₂ sensor if readings are inconsistent.',humidity:'Review outdoor humidity, rainfall context and HVAC dehumidification.',energy:'Review operating schedules and floor-level power demand.'};
+function readForecasts():Forecast[]{try{const items=JSON.parse(localStorage.getItem(storageKey)||'[]');return Array.isArray(items)?items.filter((x:Forecast)=>x?.status==='valid'&&typeof x.generated_at==='string'&&['qwen3:1.7b','qwen3:4b'].includes(x.model)&&Object.keys(metrics).every(k=>Number.isFinite(x.predictions?.[k as Metric]))).slice(0,30):[];}catch{return [];}}
+function ResearchChart({research,metric,forecast}:{research:ResearchCase;metric:Metric;forecast?:Forecast}){
+ const vals=research.weeks.map(w=>w.sensor_means[metric]);const target=forecast?.predictions[metric];
+ const all=typeof target==='number'?[...vals,target]:vals;
+ const min=Math.min(...all),max=Math.max(...all),pad=Math.max((max-min)*.15,Math.abs(max)*.025,.1);
+ const low=min-pad,high=max+pad,unit=forecastUnit(metric),digits=metrics[metric].digits;
+ const left=90, right=670, fx=850, top=25, bottom=268;
+ const x=(i:number)=>left+(right-left)*i/Math.max(1,vals.length-1),y=(v:number)=>bottom-(v-low)/(high-low)*(bottom-top);
+ return <div className="af-plot"><svg viewBox="0 0 920 324" role="img" aria-label="Observed weekly means and separate January monthly forecast point">
+ {[0,1,2,3,4].map(i=>{const v=high-(high-low)*i/4;return <g key={i}><line x1={left} x2={890} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".13" strokeDasharray="4 5"/><text x={left-10} y={y(v)+4} textAnchor="end" fontSize="12" fill="currentColor">{v.toFixed(digits)}</text></g>})}
+ <rect x="730" y={top} width="160" height={bottom-top} rx="5" fill="#4b987a" opacity=".07"/><line x1="730" x2="730" y1={top} y2={bottom} stroke="currentColor" opacity=".35" strokeDasharray="4 4"/>
+ <polyline points={vals.map((v,i)=>`${x(i)},${y(v)}`).join(' ')} fill="none" stroke="#568bc8" strokeWidth="2.4" strokeLinejoin="round"/>
+ {vals.map((v,i)=><circle key={i} cx={x(i)} cy={y(v)} r="3.5" fill="#568bc8"><title>{research.weeks[i].start} to {research.weeks[i].end}: {v.toFixed(digits)} {unit}</title></circle>)}
+ {research.weeks.map((w,i)=>i%3===0||i===vals.length-1?<text key={w.start} x={x(i)} y="289" textAnchor="middle" fontSize="11" fill="currentColor">{w.start.slice(5)}</text>:null)}
+ {typeof target==='number'?<g><circle cx={fx} cy={y(target)} r="6" fill="#4b987a"/><text x={fx} y={Math.max(15,y(target)-13)} textAnchor="middle" fontSize="12" fill="currentColor">{target.toFixed(digits)}</text></g>:<text x="810" y="150" textAnchor="middle" fontSize="12" fill="currentColor">Not generated</text>}
+ <text x="810" y="289" textAnchor="middle" fontSize="11" fill="currentColor">Jan 2026</text><text x="380" y="311" textAnchor="middle" fontSize="11" fill="currentColor">Historical weekly means · 2025</text><text x="810" y="311" textAnchor="middle" fontSize="11" fill="currentColor">Monthly forecast</text>
+ </svg><div className="af-chart-caption">Weekly averages of the same daily metric; one separate monthly forecast, not a daily or hourly trajectory.</div></div>;
 }
-
+export function Analytics(){
+ const [mode,setMode]=useState<'operational'|'research'>('operational');
+ return <div className="af-page"><style>{css}</style><div className="af-tabs" role="group" aria-label="Forecast workspace" style={{gridTemplateColumns:'1fr 1fr',marginBottom:12}}><button type="button" aria-pressed={mode==='operational'} onClick={()=>setMode('operational')}>Operational forecast</button><button type="button" aria-pressed={mode==='research'} onClick={()=>setMode('research')}>Research benchmark</button></div><div hidden={mode!=='operational'}><OperationalForecast/></div><div hidden={mode!=='research'}><ResearchAnalytics/></div></div>;
+}
+function ResearchAnalytics(){
+ const {readings,history,demo,replayTime}=useTwin();
+ const [metric,setMetric]=useState<Metric>('temperature');const [room,setRoom]=useState<Room>('OPEN');const [limit,setLimit]=useState(60);
+ const [cases,setCases]=useState<ResearchCase[]>([]);const [caseId,setCaseId]=useState('');const [model,setModel]=useState<Model>('qwen3:4b');const [method,setMethod]=useState<Method>('agentic');
+ const [forecasts,setForecasts]=useState<Forecast[]>(readForecasts);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [loadError,setLoadError]=useState('');const [validation,setValidation]=useState<Validation|null>(null);
+ useEffect(()=>{let active=true;getJson('/api/research-forecast/cases').then(data=>{if(active){setCases(data.cases);setCaseId(data.cases[0]?.case_id||'');}}).catch(e=>{if(active)setLoadError(String(e.message||e));});return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;setValidation(null);getJson(`/api/research-forecast/validation?model=${encodeURIComponent(model)}`).then(v=>{if(active)setValidation(v);}).catch(()=>{});return()=>{active=false;};},[model]);
+ const research=cases.find(c=>c.case_id===caseId);const result=forecasts.find(f=>f.case_id===caseId&&f.model===model&&f.method===method);const m=metrics[metric];const Icon=m.icon;const unit=forecastUnit(metric);
+ const code=metric==='energy'?'PWR-L03-PWR-POINT-01':`${m.prefix}-L03-${room}-01`;
+ const rows=useMemo(()=>history.filter(r=>r.point_code===code&&Number.isFinite(Date.parse(r.timestamp))).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-limit),[history,code,limit]);
+ const current=readings[code];const mode=demo?'Demonstration data':replayTime!==null?'Replay view':'Simulated telemetry';
+ const run=async()=>{if(!research||busy)return;setBusy(true);setError('');try{const f:Forecast=await getJson('/api/research-forecast/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:research.case_id,model,method})});if(f.status!=='valid'||f.case_id!==research.case_id||f.model!==model||f.method!==method||!Object.keys(metrics).every(k=>Number.isFinite(f.predictions?.[k as Metric])))throw Error('Invalid forecast response');setForecasts(old=>{const next=[f,...old].slice(0,30);try{localStorage.setItem(storageKey,JSON.stringify(next));}catch{}return next;});}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}};
+ const v=validation?.by_metric[metric];const fmt=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(m.digits):'—';
+ return <div className="analytics-page af-page"><style>{css}</style><section className="surface af-shell" aria-label="AI Forecasting">
+ <header className="af-heading"><div><h1>AI Forecasting</h1><p>Predictive building intelligence · Frozen Qwen3 research</p></div><BrainCircuit size={25}/></header>
+ <div className="af-notice"><Info size={15}/><span>Historical research mode: genuine local LLM inference on a prepared synthetic 90-day case. Forecast target: January 2026. This is not a prediction for the current simulator session.</span></div>
+ <div className="af-section-head"><h2>Forecast Explorer</h2><span className="af-tag">Research · {methodNames[method]}</span></div>
+ <div className="af-tabs" role="group" aria-label="Forecast metric">{(Object.keys(metrics) as Metric[]).map(k=><button type="button" key={k} aria-pressed={metric===k} onClick={()=>setMetric(k)}>{metrics[k].label}</button>)}</div>
+ <div className="af-controls"><label>Historical case<select disabled={busy||!cases.length} value={caseId} onChange={e=>{setCaseId(e.target.value);setError('');}}>{!cases.length&&<option value="">Unavailable</option>}{cases.map(c=><option key={c.case_id} value={c.case_id}>{c.case_id} · {c.room_id}</option>)}</select></label><label>LLM model<select disabled={busy} value={model} onChange={e=>{setModel(e.target.value as Model);setError('');}}><option value="qwen3:4b">Qwen3 4B</option><option value="qwen3:1.7b">Qwen3 1.7B</option></select></label><label>Forecast method<select disabled={busy} value={method} onChange={e=>{setMethod(e.target.value as Method);setError('');}}>{(Object.keys(methodNames) as Method[]).map(k=><option key={k} value={k}>{methodNames[k]}</option>)}</select></label></div><p>Forecast target: January 2026 · monthly aggregate</p>
+ {loadError&&<p role="alert">{loadError}</p>}
+ <div className="af-run"><button className="dark-button" disabled={busy||!research} onClick={()=>void run()}>{busy?'Generating four metric forecasts…':`Generate ${methodNames[method]} forecast`}</button><small>Agentic mode allows up to three retrieval steps before final inference. No hidden test outcomes are supplied.</small></div>{error&&<div className="af-forecast-placeholder" role="alert">{error}</div>}
+ <section className="af-panel"><div className="af-section-head"><div><h2>{m.label} Forecast</h2><p>{metric==='energy'?'Floor-level energy':research?.room_id||'Historical case'} · {m.target}</p></div><span className="af-unit">Unit: {unit}</span></div>
+ <div className="af-values"><div><span>Last 31 historical days · mean</span><strong>{research?`${fmt(research.reference[metric])} ${unit}`:'Unavailable'}</strong><small>Same daily metric as the target</small></div><div><span>January monthly projection</span><strong>{result?`${fmt(result.predictions[metric])} ${unit}`:'Not generated'}</strong><small>{result?`${result.model} · issued ${dateLabel(Date.parse(result.generated_at))} MYT`:m.target}</small></div></div>
+ <div className="af-legend"><span><i className="af-dot observed"/>Historical case</span><span><i className="af-dot projected"/>Monthly projection</span></div>
+ {research?<ResearchChart research={research} metric={metric} forecast={result}/>:<div className="af-empty">No prepared case available.</div>}
+ <div className="af-evidence"><div><Database size={16}/><div><h3>Forecast evidence</h3><p>{research?`${research.history_days} historical days (${research.observed_start} – ${research.observed_end}); occupancy, AC, rain, historical summaries and known future calendar/climate normals (${research.calendar.planned_workdays} planned workdays).`:'Historical case not loaded.'}</p></div></div><div><ShieldCheck size={16}/><div><h3>Archived benchmark validation · original prompt only</h3><p>{v&&validation?`${validation.valid_cases}/${validation.scheduled_cases} valid cases · MAE ${fmt(v.llm.mae)} ${unit} · RMSE ${fmt(v.llm.rmse)} ${unit} · last-31-day baseline MAE ${fmt(v.last_31d.mae)} ${unit}.`:'Archived evaluation unavailable.'} These are previous Method A synthetic backtest scores, not validation of Agentic RAG, this new inference or the live building.</p></div></div></div></section>
+ <div className="af-insights-title"><div><h2>AI Forecast Insights</h2><p>Interpretation returned by the model for all four metrics</p></div><Sparkles size={20}/></div><section className="af-panel af-insight"><Icon size={20}/><div><h3>Model interpretation · {research?.case_id||'Research case'}</h3><p>{result?.interpretation||'Generate a forecast to see the actual model explanation.'}</p>{result&&<><small>Model assumptions (not independently verified): {result.assumptions.join(' · ')||'None reported'}</small><p>{methodNames[result.method]} · {result.llm_calls} LLM calls · {result.tool_calls} retrieval calls. Inference time: {(result.latency_ms/1000).toFixed(1)} s. No confirmed diagnosis or statistical confidence interval.</p></>}</div></section>
+ {result&&result.method!=='original'&&<section className="af-panel"><h3>Retrieval and evidence trace</h3><p>Model-cited evidence IDs: {result.evidence_ids?.join(' · ')||'None verified'}. ID checks do not prove the interpretation is correct.</p>{result.tool_trace?.length?result.tool_trace.map(t=><div key={t.id}><strong>{t.id} · {t.tool.replace(/_/g,' ')}</strong><p>{t.metric} · {t.window_days} days · {t.source==='llm_selected'?'LLM selected':'Mandatory retrieval fallback'}</p><small>{t.reason}</small></div>):<p>Fixed evidence retrieval; no agent-selected tool calls.</p>}</section>}
+ <div className="af-bottom"><section className="af-panel"><h3><ClipboardCheck size={16}/> Manager action</h3><p>{result?checkText[metric]:'Generate a forecast before reviewing suggested checks.'}</p>{result&&<small>Predefined operator checks, not an LLM diagnosis.</small>}</section><section className="af-panel"><h3><History size={16}/> Forecast history</h3><p>Latest saved runs for this case, model and method · browser-local only</p>{forecasts.filter(f=>f.case_id===caseId&&f.model===model&&f.method===method).slice(0,5).map((f,i)=><div key={f.generated_at+i}><strong>{fmt(f.predictions[metric])} {unit}</strong><small> · {dateLabel(Date.parse(f.generated_at))} MYT</small></div>)}{!result&&<small>No saved run yet.</small>}</section></div>
+ <details className="af-panel"><summary>Live sensor readings · separate from research forecast</summary><p>{mode}. Not an input to the historical benchmark; operational forecasting is available in the separate Operational forecast workspace.</p><div className="af-controls"><label>Location<select value={room} onChange={e=>setRoom(e.target.value as Room)} disabled={metric==='energy'}><option value="OPEN">Open office</option><option value="MEET">Meeting room</option></select></label><label>Observed history<select value={limit} onChange={e=>setLimit(Number(e.target.value))}><option value={30}>Last 30 samples</option><option value={60}>Last 60 samples</option><option value={120}>Last 120 samples</option></select></label><div className="af-horizon"><span>Latest reading</span><strong>{typeof current?.value==='number'?`${fmt(current.value)} ${m.unit}`:'Unavailable'}</strong></div></div><ObservedChart rows={rows} unit={m.unit} digits={m.digits} label={m.label}/></details>
+ </section></div>;
+}
 const css = `
-.af-page{max-width:1180px;margin:0 auto;color:var(--ink)}
+.af-page .af-run{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.af-page .af-run button{padding:10px 15px;border-radius:9px}.af-page details summary{cursor:pointer;font-weight:600}.af-page details[open] summary{margin-bottom:12px}.af-page{max-width:1180px;margin:0 auto;color:var(--ink)}
 .af-page .af-shell{padding:clamp(16px,2.5vw,30px);border-radius:18px;display:grid;gap:18px;min-width:0}
 .af-page .af-heading,.af-page .af-section-head,.af-page .af-insights-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .af-page h1{font-size:23px;line-height:1.3;font-weight:650;letter-spacing:-.45px}

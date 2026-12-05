@@ -24,7 +24,7 @@ export function makeSiteLayout(bounds,{groundElevation}={}){
  if(!bounds||bounds.length!==6||!bounds.every(Number.isFinite))return null;
  const [x0,y0,z0,x1,,z1]=bounds,w=x1-x0,d=z1-z0;
  if(w<=.5||d<=.5)return null;
- const reach=Math.max(12,Math.max(w,d)*.20);
+ const reach=Math.max(8,Math.max(w,d)*.12);
  const cx=(x0+x1)/2,cz=(z0+z1)/2;
  const west=x0-reach*1.47,east=x1+reach*1.47,north=z0-reach*1.47,south=z1+reach*1.47;
  // Anchor the conceptual landscape to the building's real ground/entry

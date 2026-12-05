@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {wallAnchor,sensorTransform,validatePlacement,MODEL_ID} from '../shared/placementMath.js';
+const guid='0123456789abcdefghijkL',level={id:'Level_02',elevation:59.7,ceiling:63.65},limits=[0,-100,100,0];
+test('wall anchor points toward camera and offsets block outside wall',()=>{const a=wallAnchor([45,61,-50],[-1,0,0],[60,62,-50],guid,level.id);assert.deepEqual(a.normal,[1,-0,-0]);const t=sensorTransform(a);assert.ok(t.position[0]>45);assert.equal(t.rotation[1],90);assert.ok(validatePlacement(a,level,limits));});
+test('rotated wall aligns the block with the exact world normal',()=>{const a=wallAnchor([45,61,-50],[.5,0,Math.sqrt(.75)],[55,62,-40],guid,level.id);assert.ok(Math.abs(sensorTransform(a).rotation[1]-30)<1e-8);assert.ok(validatePlacement(a,level,limits));});
+test('reject horizontal surfaces, wrong floors, invalid coordinates or normals',()=>{assert.equal(wallAnchor([45,61,-50],[0,1,0],[55,62,-40],guid,level.id),null);const a={model_id:MODEL_ID,wall_guid:guid,floor:level.id,position:[45,61,-50],normal:[1,0,0]};for(const b of [{...a,floor:'Level_03'},{...a,position:[45,70,-50]},{...a,position:[Infinity,61,-50]},{...a,normal:[0,1,0]},{...a,wall_guid:'fake'}])assert.throws(()=>validatePlacement(b,level,limits));});

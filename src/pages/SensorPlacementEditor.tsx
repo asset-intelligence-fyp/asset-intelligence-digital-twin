@@ -1,0 +1,11 @@
+import {useEffect,useId,useRef,useState} from 'react';
+import {createWallPlacementViewer} from '../viewer/wallPlacementViewer.js';
+import './sensorPlacement.css';
+export type WallPlacement={model_id:string;wall_guid:string;floor:string;position:number[];normal:number[]};
+export function SensorPlacementEditor({floor,value,onChange,disabled=false,purpose='sensor'}:{floor:string;value:WallPlacement|null;onChange:(p:WallPlacement|null)=>void;disabled?:boolean;purpose?:'sensor'|'maintenance'}){
+ const uid=useId().replace(/:/g,'');const canvas=useRef<HTMLCanvasElement>(null),control=useRef<ReturnType<typeof createWallPlacementViewer>|null>(null);
+ const initial=useRef(value),change=useRef(onChange);change.current=onChange;
+ const [status,setStatus]=useState('Loading building geometry…'),[ready,setReady]=useState(false);
+ useEffect(()=>{if(!canvas.current)return;try{const c=createWallPlacementViewer({canvas:canvas.current,floor,initialPlacement:initial.current,onPlacement:(p:WallPlacement|null)=>change.current(p),onStatus:setStatus,onReady:()=>setReady(true)});control.current=c;return()=>{control.current=null;c.destroy()}}catch(e){setStatus(String(e))}},[floor]);
+ return <div className="sensor-place-editor"><div className="sensor-place-head"><strong>{purpose==='maintenance'?'Attach maintenance note to a wall':'Place sensor in 3D'}</strong><span>{floor.replace('_',' ')}</span></div><div className="sensor-place-canvas"><canvas id={'placement_'+uid} ref={canvas} aria-label="Interactive BIM wall placement"/></div><p role="status">{status}</p><div className="aw-actions"><button type="button" disabled={!ready||disabled} onClick={()=>control.current?.move()}>Move / place again</button><button type="button" disabled={!value||disabled||!ready} onClick={()=>control.current?.focus(value?.position)}>Zoom to placement</button></div>{value&&<small>Selected wall: {value.wall_guid} · Position: {value.position.map(v=>v.toFixed(2)).join(', ')} m</small>}<p className="aw-footnote">{purpose==='maintenance'?'Drag to orbit, scroll to zoom and click a wall to anchor the maintenance annotation. The preview block is not a new sensor.':'Drag to orbit, scroll to zoom, then click a vertical wall. New sensors are visual-only and not connected to the simulator.'}</p></div>;
+}

@@ -1,0 +1,63 @@
+/* Welcome-only AI conversation preview. Does not alter the BIM canvas. */
+.tl-welcome .tl-welcome-messages{position:absolute;inset:0;pointer-events:none;z-index:3;text-align:left;isolation:isolate}
+.tl-welcome .tl-messages-track,.tl-welcome .tl-message-pair{position:absolute;inset:0;pointer-events:none}
+.tl-welcome .tl-messages-caption{position:absolute;top:1.5%;left:50%;transform:translateX(-50%);white-space:nowrap;color:#95aab9;font-size:9px;font-weight:550;letter-spacing:.09em;text-transform:uppercase;opacity:.85}
+.tl-welcome .tl-messages-caption span{margin:0 4px;color:#74c7d1}
+.tl-welcome .tl-message{position:absolute;top:7%;box-sizing:border-box;max-width:calc(50% - 36px);padding:11px 15px 13px;border-radius:20px;opacity:0;visibility:visible;line-height:1.4;letter-spacing:-.015em;animation-duration:var(--tl-message-cycle,52.2s);animation-delay:var(--tl-message-delay,0s);animation-timing-function:linear;animation-iteration-count:infinite;animation-fill-mode:both}
+.tl-welcome .tl-message-question{left:clamp(18px,6vw,112px);width:clamp(185px,20vw,300px);color:#eef4fa;background:linear-gradient(145deg,#273644ee,#1b2635e8);border:1px solid #b7c8df28;border-bottom-left-radius:6px;box-shadow:0 12px 35px #0003,inset 0 1px 0 #ffffff0c;animation-name:tl-welcome-question-in}
+.tl-welcome .tl-message-answer{right:clamp(18px,6vw,112px);width:clamp(240px,25vw,365px);color:#edf8fa;background:linear-gradient(145deg,#16434be8,#122b39ed);border:1px solid #83dce83e;border-bottom-right-radius:6px;box-shadow:0 12px 35px #0003,0 0 30px #2fa7ba12,inset 0 1px 0 #ffffff10;animation-name:tl-welcome-answer-in}
+.tl-welcome .tl-message-meta{display:flex;align-items:center;gap:7px;margin:0 0 6px;font-size:9px;line-height:1.15;color:#c4d2df;font-weight:650;letter-spacing:.09em}
+.tl-welcome .tl-message-answer .tl-message-meta{color:#a8e6eb}
+.tl-welcome .tl-message-avatar{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;flex:none;font-size:10px;font-weight:700;background:#a9c1e321;color:#d5e2f4}
+.tl-welcome .tl-message-ai{background:#63dbe31c;color:#a7f6ee}
+.tl-welcome .tl-message-avatar svg{width:14px;height:14px}
+.tl-welcome .tl-message-example{margin-left:auto;color:#9cc1c8;font-size:8px;font-weight:500;letter-spacing:.08em}
+.tl-welcome .tl-message p{font-size:clamp(12px,1.04vw,16px);line-height:1.4;font-weight:500;margin:0;overflow-wrap:break-word}
+/* TwinLabs continuous conversation timing v2 */
+/* Both tracks begin immediately with negative phase offsets.
+   A short outgoing-answer tail overlaps the next question fade-in.
+   The 52.2-second loop is independent of the 27-second BIM loop. */
+@keyframes tl-welcome-question-in{
+ 0%{opacity:0;transform:translate(-18px,9px) scale(.975)}
+ 1.22605364%{opacity:1;transform:translate(0,0) scale(1)}
+ 15.44061303%{opacity:1;transform:translate(0,-5px) scale(1)}
+ 16.66666667%{opacity:0;transform:translate(-6px,-14px) scale(.985)}
+ 100%{opacity:0;transform:translate(-18px,9px) scale(.975)}
+}
+@keyframes tl-welcome-answer-in{
+ 0%,2.29885057%{opacity:0;transform:translate(18px,9px) scale(.975)}
+ 3.56321839%{opacity:1;transform:translate(0,0) scale(1)}
+ 15.93869732%{opacity:1;transform:translate(0,-5px) scale(1)}
+ 17.47126437%{opacity:0;transform:translate(6px,-14px) scale(.985)}
+ 100%{opacity:0;transform:translate(18px,9px) scale(.975)}
+}
+.tl-welcome .tl-messages-paused .tl-message{animation-play-state:paused}
+.tl-welcome .tl-messages-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-height:800px) and (min-width:801px){
+ .tl-welcome .tl-message{top:6%;padding:8px 12px 10px;border-radius:15px}
+ .tl-welcome .tl-message-meta{margin-bottom:4px;font-size:8px}
+ .tl-welcome .tl-message-avatar{width:17px;height:17px}
+ .tl-welcome .tl-message p{font-size:12px;line-height:1.32}
+ .tl-welcome .tl-messages-caption{top:0;font-size:8px}
+}
+@media(max-width:800px){
+ /* A separate, compact conversation strip avoids covering the small-screen BIM. */
+ .tl-welcome .tl-welcome-messages{position:relative;inset:auto;width:100%;height:154px;flex:none;max-width:650px;margin:8px auto 2px;z-index:2}
+ .tl-welcome .tl-messages-caption{top:0;font-size:8px}
+ .tl-welcome .tl-message{top:24px;max-width:calc(50% - 6px);padding:9px 10px;border-radius:13px}
+ .tl-welcome .tl-message-question{left:0;width:44%}
+ .tl-welcome .tl-message-answer{right:0;width:54%;max-width:54%}
+ .tl-welcome .tl-message p{font-size:11px;line-height:1.35}
+ .tl-welcome .tl-message-meta{font-size:8px;gap:4px;margin-bottom:4px}
+ .tl-welcome .tl-message-avatar{width:16px;height:16px}
+ .tl-welcome .tl-message-example{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .tl-welcome .tl-message{animation:none!important;will-change:auto;transform:none;opacity:0;visibility:hidden}
+ .tl-welcome .tl-message-pair:first-child .tl-message{opacity:1;visibility:visible}
+}
+@media(max-width:800px){
+ .tl-welcome .tl-welcome-stage{margin-bottom:164px}
+ .tl-welcome .tl-welcome-messages{position:absolute;top:100%;left:0;right:0;bottom:auto;margin-top:8px;max-width:none}
+}
+@media(max-width:360px){.tl-welcome .tl-welcome-stage{margin-bottom:185px}.tl-welcome .tl-welcome-messages{height:175px}}

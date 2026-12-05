@@ -1,3 +1,4 @@
+import {WelcomeGate} from './pages/WelcomePage';
 import React, {useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Shell,type Page} from './components/Shell';
@@ -62,6 +63,6 @@ function App(){
  {adminOpen&&!session.authenticated&&<div className="admin-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setAdminOpen(false)}}><div className="admin-modal" role="dialog" aria-modal="true" aria-label="Admin Login"><AdminLogin onSuccess={result=>{setSession(result);setAdminOpen(false);updatePage(result.role==='admin'?'database':'overview');window.scrollTo({top:0,behavior:'instant'});}} onClose={()=>setAdminOpen(false)}/></div></div>}
  </>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode>{window.location.hash==='#presentation'?<Presentation/>:<TwinProvider><App/></TwinProvider>}</React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode><WelcomeGate dashboard={<TwinProvider><App/></TwinProvider>} presentation={<Presentation/>}/></React.StrictMode>);
 
 

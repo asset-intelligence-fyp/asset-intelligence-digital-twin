@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {maintenanceClick,maintenanceFrameBounds} from '../shared/maintenanceFocusMath.js';
+const level={id:'Level_02',elevation:60,ceiling:64};
+const row={floor_level:'Level_02',asset_id:'office',point_code:'TEMP',annotation_position:[10,62,5]};
+const points=[{code:'TEMP',guid:'g',assetId:'office',floor:'Level_02'}];
+const sensors=[{guid:'g',floor:'Level_02',roomAabb:[8,60,3,13,64,8]}];
+test('double-click must be on same marker and within time window',()=>{const a=maintenanceClick(null,'m1',100);assert.equal(a.double,false);assert.equal(maintenanceClick(a.previous,'m1',400).double,true);assert.equal(maintenanceClick(a.previous,'m2',400).double,false);assert.equal(maintenanceClick(a.previous,'m1',900).double,false);assert.equal(maintenanceClick(a.previous,'m1',400).previous,null)});
+test('mapped room on same floor receives camera framing',()=>{assert.deepEqual(maintenanceFrameBounds(row,points,sensors,level),[7.5,59.85,2.5,13.5,64,8.5])});
+test('wall anchor outside linked room uses local coordinates, not an unrelated room',()=>{assert.deepEqual(maintenanceFrameBounds({...row,annotation_position:[30,62,20]},points,sensors,level),[26.5,60.2,16.5,33.5,63.8,23.5])});
+test('wrong floor and invalid positions are rejected',()=>{assert.equal(maintenanceFrameBounds({...row,floor_level:'Level_03'},points,sensors,level),null);assert.equal(maintenanceFrameBounds({...row,annotation_position:[1,NaN,2]},points,sensors,level),null)});

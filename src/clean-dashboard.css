@@ -278,89 +278,101 @@
  color:#496476!important;
 }
 
-/* Dark mode: keep the dark application shell, but use dark navy/near-black
-   type ON PALE overview cards. Black text directly on a dark panel would
-   be unreadable. Scope these colours to the light card surfaces only. */
+/* Overview side cards: dark surfaces and light text in dark mode only. */
 :root[data-theme="dark"] .overview-clean .overview-aside {
- --ink:#152f42;
- --muted:#456174;
- --border:#bfcfdb;
- --surface:#f5f9fc;
- --teal:#087d93;
- color:#152f42;
+ --ink:#e5edf7;
+ --muted:#9cacc0;
+ --border:#2a3a4d;
+ --surface:#111b28;
+ --teal:#54c9db;
+ color:#e5edf7;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside>.surface {
- background:#f5f9fc!important;
- border-color:#bfcfdb!important;
- color:#152f42!important;
+ background:#111b28!important;
+ border-color:#2a3a4d!important;
+ color:#e5edf7!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside h2,
 :root[data-theme="dark"] .overview-clean .overview-aside h3,
 :root[data-theme="dark"] .overview-clean .overview-aside strong,
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-forecast-teaser>div,
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-sensor-options>summary {
- color:#152f42!important;
+ color:#e5edf7!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .eyebrow,
 :root[data-theme="dark"] .overview-clean .overview-aside small,
 :root[data-theme="dark"] .overview-clean .overview-aside .room-floor-label,
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-forecast-teaser p,
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-entry small {
- color:#426074!important;
+ color:#9cacc0!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-entry,
 :root[data-theme="dark"] .overview-clean .overview-aside .small-outline {
- background:#fff!important;
- border-color:#c8d9e4!important;
- color:#1f4258!important;
+ background:#172331!important;
+ border-color:#2b3d50!important;
+ color:#dce8f5!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-entry:hover,
 :root[data-theme="dark"] .overview-clean .overview-aside .small-outline:hover {
- background:#e8f3f8!important;
+ background:#203246!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-summary.attention {
- background:#fff1f0!important;
- border-color:#e5aba9!important;
+ background:#30202a!important;
+ border-color:#69404b!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-summary.normal {
- background:#eaf7f3!important;
- border-color:#a8d9cc!important;
+ background:#132a29!important;
+ border-color:#28534b!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .zone-stat {
- background:#e9f2f8!important;
- border-color:#c8d9e4!important;
- color:#152f42!important;
+ background:#172331!important;
+ border-color:#2b3d50!important;
+ color:#e5edf7!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .zone-stat>span,
 :root[data-theme="dark"] .overview-clean .overview-aside .zone-stat>span small {
- color:#102c41!important;
+ color:#e5edf7!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .zone-stat .eyebrow {
- color:#3c5e73!important;
+ color:#a1b2c6!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .pill-teal,
 :root[data-theme="dark"] .overview-clean .overview-aside .reporting-note {
- background:#e0f3f5!important;
- border-color:#9acdd5!important;
- color:#145d6d!important;
+ background:#132c35!important;
+ border-color:#275461!important;
+ color:#9bdce4!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .twin-zone-sensor {
  background:transparent!important;
- color:#24495f!important;
- border-bottom-color:#cadae5!important;
+ color:#dce8f5!important;
+ border-bottom-color:#2b3d50!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .twin-zone-sensor code {
- color:#154b64!important;
+ color:#b2d6e5!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .twin-zone-sensor[aria-pressed="true"] {
- background:#d9ecf4!important;
- color:#153f53!important;
+ background:#20394a!important;
+ color:#e0f3fa!important;
 }
 :root[data-theme="dark"] .overview-clean .overview-aside .selected-sensor-detail,
 :root[data-theme="dark"] .overview-clean .overview-aside .selected-sensor-detail summary,
 :root[data-theme="dark"] .overview-clean .overview-aside .selected-sensor-detail code,
 :root[data-theme="dark"] .overview-clean .overview-aside .selected-sensor-detail p {
- color:#345568!important;
+ color:#a9bacb!important;
+}
+
+:root[data-theme="dark"] .overview-clean .overview-aside .selected-sensor-detail {
+ background:#172331!important;
+ border-color:#2b3d50!important;
+}
+:root[data-theme="dark"] .overview-clean .overview-aside .text-link {
+ color:#65d1e1!important;
+}
+:root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-dot.severity-critical {
+ background:#f17178!important;
+}
+:root[data-theme="dark"] .overview-clean .overview-aside .overview-alert-dot.severity-warning {
+ background:#f2b354!important;
 }
 
 /* Once the columns stack, the viewer must return to a bounded height and

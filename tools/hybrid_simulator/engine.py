@@ -141,5 +141,5 @@ class HybridSimulator:
     truth.append({'sensor_id':p['code'],'fault':kind_fault,'manual_id':manual['id']})
    rows.append(dict(sensor_id=p['code'],room_id=room,sensor_type=kind,unit=p['unit'],timestamp=t.isoformat(),value=round(value,2) if value is not None else None,quality_flag=quality))
   self.time+=timedelta(seconds=self.dt)
-  context={'operation':{'attendance_factor':controls.get('attendance_factor',1),'ac_mode':ac_mode,'setpoint_c':setpoint,'ventilation':ventilation},'kind':'hybrid','profile_id':self.profile['profile_id'],'fit_period':self.profile['fit_period'],'seed':self.seed,'simulation_step_seconds':self.dt,'calendar':cal,'weather':w,'simulated_headcounts':{k:round(v) for k,v in self.heads.items()},'synthetic':True}
+  context={'operation':{'attendance_factor':controls.get('attendance_factor',1),'ac_mode':ac_mode,'setpoint_c':setpoint,'ventilation':ventilation},'kind':'hybrid','profile_id':self.profile['profile_id'],'fit_period':self.profile['fit_period'],'seed':self.seed,'simulation_step_seconds':self.dt,'calendar':cal,'weather':w,'simulated_headcounts':{k:round(v) for k,v in self.heads.items()},'simulated_ac_states':acs,'synthetic':True}
   return {'readings':rows,'dataset_timestamp':t.isoformat(),'simulation':context},truth

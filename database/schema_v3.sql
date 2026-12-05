@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS digital_twin.sensor_registry (
  floor_level TEXT NOT NULL, measurement_type TEXT NOT NULL, unit TEXT NOT NULL,
  mapping_status TEXT NOT NULL DEFAULT 'demonstration_alias'
 );
+ALTER TABLE digital_twin.sensor_registry ADD COLUMN IF NOT EXISTS viewer_placement JSONB;
 CREATE INDEX IF NOT EXISTS v3_registry_location ON digital_twin.sensor_registry(location_code);
 
 CREATE TABLE IF NOT EXISTS digital_twin.simulation_runs (
@@ -136,6 +137,7 @@ CREATE TABLE IF NOT EXISTS digital_twin.maintenance_events (
   CHECK(maintenance_status IN ('Scheduled','In Progress','Completed','Cancelled')),
  performed_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE digital_twin.maintenance_events ADD COLUMN IF NOT EXISTS viewer_anchor JSONB;
 CREATE INDEX IF NOT EXISTS v3_maintenance_location_date
  ON digital_twin.maintenance_events(location_code,event_date DESC);
 INSERT INTO digital_twin.alert_severity(severity_name)

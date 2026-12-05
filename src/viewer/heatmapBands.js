@@ -37,12 +37,12 @@ export function clipHeatmapPolygon(polygon,threshold,greater){
  return result;
 }
 
-export function buildHeatmapBands(grid,samples,bandCount=32){
+export function buildHeatmapBands(grid,samples,bandCount=32,field=interpolateWholeFloor){
  if(!samples?.length||!grid?.indices?.length||!grid.positions?.length)return [];
  if(!Number.isInteger(bandCount)||bandCount<2||bandCount>128)throw Error('Invalid heatmap band count');
  const scores=[];
  for(let i=0;i<grid.positions.length;i+=3){
-  scores.push(interpolateWholeFloor(grid.positions[i],grid.positions[i+2],samples));
+  scores.push(field(grid.positions[i],grid.positions[i+2],samples));
  }
  const bands=Array.from({length:bandCount},(_,index)=>({index,positions:[],normals:[],indices:[]}));
  for(let n=0;n<grid.indices.length;n+=3){

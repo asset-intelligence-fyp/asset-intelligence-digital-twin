@@ -1,0 +1,9 @@
+/* Separate from sensor pin styles and the heatmap. */
+.tl-work-pin{position:absolute;z-index:32;width:29px;height:29px;border-radius:8px;border:2px solid #fff;background:#c4791e;color:#fff;font-size:13px;font-weight:800;box-shadow:0 2px 9px #10172588;cursor:pointer;pointer-events:auto;padding:0}
+.tl-work-label{position:absolute;z-index:33;width:225px;max-width:70vw;padding:12px;background:#172632;color:#f4f8fc;border:1px solid #ba8d42;border-radius:10px;box-shadow:0 8px 24px #10172555;font-size:12px;line-height:1.45;overflow-wrap:anywhere;pointer-events:auto}
+.tl-work-label strong,.tl-work-label small{display:block}.tl-work-label small{color:#e1bd7a}.tl-work-label p{margin:6px 0;color:#f4f8fc}
+.tl-section-controls,.tl-maintenance-controls{border-top:1px solid currentColor;padding-top:8px;margin-top:8px;display:grid;gap:6px;font-size:12px}.tl-section-controls label,.tl-maintenance-controls label{display:flex;align-items:center;gap:6px}.tl-section-controls select{min-width:0;flex:1}.tl-section-controls input[type=range]{width:100%;min-width:70px}.tl-work-records{max-height:170px;overflow:auto;display:grid;gap:6px}.tl-work-record{padding:6px;border:1px solid currentColor;border-radius:6px}.tl-work-record small{display:block;opacity:.8}.tl-work-record p{margin:3px 0;overflow-wrap:anywhere}
+
+/* Persistent maintenance markers: retain history without implying closed work is active. */
+.tl-work-pin-completed,.tl-work-pin-cancelled{background:#64748b;color:#fff;border-color:#e2e8f0;box-shadow:0 2px 7px #10172566}
+.tl-work-pin-cancelled{background:#475569}

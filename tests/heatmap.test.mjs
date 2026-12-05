@@ -232,7 +232,9 @@ test('live floor overlay uses native xeokit colour materials rather than broken 
  const source=readFileSync(new URL('../src/viewer/heatmapLayer.js',import.meta.url),'utf8');
  assert.ok(source.includes('PhongMaterial(scene,'));
  assert.ok(source.includes('diffuse:rgb'));
- assert.ok(source.includes('buildHeatmapBands('));
+ assert.ok(source.includes('buildRainbowBands('));
+ const rainbow=readFileSync(new URL('../src/viewer/rainbowHeatmap.js',import.meta.url),'utf8');
+ assert.ok(rainbow.includes('buildHeatmapBands(grid,inputs,count,field)'));
  assert.ok(!source.includes('diffuseMap:'),'dynamic diffuse texture path previously rendered white');
  assert.ok(!source.includes('new Texture('));
  assert.ok(!source.includes('.geometry.colors='));
@@ -286,7 +288,8 @@ test('closed concave IFC wall outline does not colour the outdoor L-shaped court
 test('heatmap renderer consumes the wall-clipped mesh rather than the old slab grid',()=>{
  const source=readFileSync(new URL('../src/viewer/heatmapLayer.js',import.meta.url),'utf8');
  const navigationSource=readFileSync(new URL('../src/viewer/navigationController.js',import.meta.url),'utf8');
- assert.ok(source.includes('buildContainedFloorGrid(entry.aabbs,entry.facadeAabbs'));
+ assert.ok(source.includes('entry.exactGrid'));
+ assert.ok(navigationSource.includes('exactStoreyGrid(scene,slabIds,facadeIds'));
  assert.ok(navigationSource.includes('facadeAabbs'));
  assert.ok(!source.includes('buildFloorHeatmapGrid(entry.aabbs'));
 });

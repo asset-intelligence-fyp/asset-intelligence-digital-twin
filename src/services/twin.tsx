@@ -12,7 +12,7 @@ export interface EventRecord { id:number; title:string; level:'Critical'|'Warnin
 interface Bootstrap {storage?:string;simulation?:{replay_id:string|null};data?:{
   Alerts?:EventRecord[];
   Assets?: Array<{asset_id:string;asset_name:string;asset_type:string;status:string;ifc_global_id?:string;manufacturer?:string;model?:string}>;
-  Maintenance_Events?: Array<{maintenance_id:number;asset_id:string;event_date:string;event_type:string;maintenance_status:string;description:string}>;
+  Maintenance_Events?: Array<{maintenance_id:number;asset_id:string;event_date:string;event_type:string;maintenance_status:string;description:string;location_name?:string;floor_level?:string;point_code?:string|null;annotation_position?:number[]|null;anchor_type?:string|null}>;
   Sensor_Readings?: Array<{point_code:string;value:number|null;latest_update:string;quality:string}>;
   Historical_Sensor_Readings?: Array<{point_code:string;value:number|null;timestamp:string;quality:string}>;
   Anomaly_Results?: Array<{anomaly_id:number;asset_id:string;point_code:string;timestamp:string;description?:string;severity?:string;anomaly_status?:string;anomaly_score?:number}>;
@@ -68,6 +68,11 @@ export function TwinProvider({children}:{children:ReactNode}){
  const [history,setHistory]=useState<Reading[]>([]);
  const [assets,setAssets]=useState<TwinContext['assets']>([]);
  const [maintenance,setMaintenance]=useState<TwinContext['maintenance']>([]);
+ useEffect(()=>{
+  let active=true,busy=false;
+  async function refresh(){if(!active||busy)return;busy=true;try{const r=await fetch('/api/maintenance',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(active&&Array.isArray(data.rows))setMaintenance(data.rows)}catch{/* preserve last known records */}finally{busy=false}}
+  void refresh();const timer=setInterval(()=>void refresh(),5000);return()=>{active=false;clearInterval(timer)};
+ },[]);
  const [demoAcknowledged,setDemoAcknowledged]=useState<number[]>([]);
  const [events,setEvents]=useState<EventRecord[]>(restoreEvents);
  const [backendConnected,setBackendConnected]=useState(false);
@@ -114,7 +119,7 @@ export function TwinProvider({children}:{children:ReactNode}){
     if(sourceSession.current!==undefined&&sourceSession.current!==session)return;
     sourceSession.current=session;
     const data=payload.data;
-    setBackendConnected(true);setStorage(payload.storage||'unknown');setAssets(data?.Assets||[]);setMaintenance(data?.Maintenance_Events||[]);
+    setBackendConnected(true);setStorage(payload.storage||'unknown');setAssets(data?.Assets||[]);
     const dbState=fromDb(data);
     if(mode==='http'){
       ingest(dbState.history);
@@ -134,9 +139,38 @@ export function TwinProvider({children}:{children:ReactNode}){
   };
   void fetchData();return()=>{active=false};
  },[ingest,mode,bootstrapVersion]);
+ // Persistent alert history is independent of the simulator replay ID.
+ useEffect(()=>{
+  if(mode!=='http')return;
+  let active=true,inFlight=false;
+  const refresh=async()=>{
+   if(!active||inFlight)return;
+   inFlight=true;
+   const revision=alertRevision.current;
+   try{
+    const response=await fetch('/api/alerts',{cache:'no-store'});
+    if(!response.ok)return;
+    const payload=await response.json() as {events?:EventRecord[]};
+    if(!active||!Array.isArray(payload.events)||revision!==alertRevision.current)return;
+    const remote=payload.events;
+    if(!remote.every(e=>Number.isSafeInteger(e.id)&&e.id>0&&e.automatic===true))return;
+    // Mark the snapshot as newer so an older bootstrap cannot erase it.
+    alertRevision.current++;
+    setEvents(old=>{
+     const merged=new Map(old.filter(e=>!e.automatic).map(e=>[e.id,e]));
+     for(const event of remote)merged.set(event.id,event);
+     return [...merged.values()].sort((a,b)=>b.id-a.id);
+    });
+   }catch{/* Retain the last known events if the API is temporarily unavailable. */}
+   finally{inFlight=false;}
+  };
+  void refresh();
+  const timer=setInterval(()=>void refresh(),10000);
+  return()=>{active=false;clearInterval(timer);};
+ },[mode]);
  useEffect(()=>{
   let cancelled=false;
-  const check=async()=>{try{const response=await fetch('/api/live-status',{cache:'no-store'});if(!response.ok)throw Error();const data=await response.json();if(!cancelled){setHttpCoverage(Number(data.received_points)||0);const weather=data.producer?.simulation?.weather;
+  const check=async()=>{try{const response=await fetch('/api/live-status',{cache:'no-store'});if(!response.ok)throw Error();const data=await response.json();if(!cancelled){setHttpCoverage(Number(data.received_points)||0);if(data.storage==='postgresql'||data.storage==='temporary_memory')setStorage(data.storage);const weather=data.producer?.simulation?.weather;
     const scene=effectiveWeatherScene(weather);
     if(weather)setWeather(scene)}}catch{if(!cancelled)setHttpCoverage(0)}};
   void check();const timer=setInterval(check,5000);return()=>{cancelled=true;clearInterval(timer)};
@@ -148,7 +182,7 @@ export function TwinProvider({children}:{children:ReactNode}){
   source.onerror=()=>setBackendConnected(false);
   source.addEventListener('resync',()=>setBootstrapVersion(v=>v+1));
   const reset=(session:string|null)=>{
-   sourceSession.current=session;sourceRevision.current++;seenEvents.current.clear();pendingTraces.current.clear();setReadings({});setHistory([]);setReplayTime(null);
+   sourceSession.current=session;sourceRevision.current++;seenEvents.current.clear();pendingTraces.current.clear();setReadings({});setHistory([]);setReplayTime(null);setBootstrapVersion(v=>v+1);
   };
   source.addEventListener('source-reset',event=>{try{reset(JSON.parse((event as MessageEvent).data).replay_id??null)}catch{}});
   source.addEventListener('alert',event=>{try{const item=JSON.parse((event as MessageEvent).data) as EventRecord;if(!Number.isSafeInteger(item.id)||!POINTS.some(p=>p.code===item.point_code))return;alertRevision.current++;setEvents(old=>[item,...old.filter(e=>e.id!==item.id)].sort((a,b)=>b.id-a.id).slice(0,600));}catch{}});

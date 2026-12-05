@@ -1,10 +1,10 @@
 import {Mesh,ReadableGeometry,PhongMaterial} from '@xeokit/xeokit-sdk';
 import definitions from '../../shared/sensorDefinitions.json';
 import {heatmapSamples} from './heatmapField.js';
-import {buildContainedFloorGrid} from './heatmapFootprint.js';
-import {buildHeatmapBands,bandMaterialColours} from './heatmapBands.js';
+import footprints from '../../shared/roomFootprints.json';
+import {buildRainbowBands,rainbowMaterialColours} from './rainbowHeatmap.js';
 
-const BAND_COUNT=32;
+const BAND_COUNT=48;
 
 /**
  * Reliable, floor-wide colour overlay made from small contiguous isobands.
@@ -22,16 +22,17 @@ const BAND_COUNT=32;
  * gradient along scalar-field contour boundaries, not square tiles.
  */
 export function createHeatmapLayer(scene,navigation,points){
- const palette=bandMaterialColours(BAND_COUNT).map(rgb=>new PhongMaterial(scene,{
+ const palette=rainbowMaterialColours(BAND_COUNT).map((rgb,index)=>{
+  return new PhongMaterial(scene,{
   diffuse:rgb,
-  ambient:rgb.map(v=>v*.75),
-  emissive:rgb.map(v=>v*.28),
+  ambient:rgb.map(v=>v*.28),
+  emissive:rgb.map(v=>v*(.40+.48*index/(BAND_COUNT-1))),
   specular:[0,0,0],
   shininess:0,
   alpha:.45,
   alphaMode:'blend',
   backfaces:true
- }));
+ });});
  const floors=new Map();
  let initialized=false;
  const clearFloor=region=>{
@@ -47,17 +48,16 @@ export function createHeatmapLayer(scene,navigation,points){
    if(initialized)return;
    initialized=true;
    for(const entry of surfaces){
-    const grid=buildContainedFloorGrid(entry.aabbs,entry.facadeAabbs||[],entry.elevation,{cellSize:1.25,offset:.10,inset:.40});
-    if(!grid.indices.length)continue;
-    floors.set(entry.floor,{grid,source:entry.source,parts:[],signature:''});
+    const grid=entry.exactGrid||{positions:[],normals:[],indices:[],source:"xkt-room-fallback"};
+    floors.set(entry.floor,{grid,elevation:entry.elevation,source:entry.source,parts:[],signature:''});
    }
   },
-  update({metric='status',readings={},floor='all',enabled=false}){
+  update({metric='status',readings={},events=[],floor='all',enabled=false}){
    if(!enabled){
     for(const region of floors.values())for(const part of region.parts)part.mesh.visible=false;
     return;
    }
-   const samples=heatmapSamples(points,navigation.sensors,readings,metric,definitions);
+   const samples=heatmapSamples(points,navigation.sensors,readings,metric,definitions,events);
    const byFloor=new Map();
    for(const sample of samples){
     if(!byFloor.has(sample.floor))byFloor.set(sample.floor,[]);
@@ -65,8 +65,8 @@ export function createHeatmapLayer(scene,navigation,points){
    }
    // In whole-building view, lower alpha allows the architecture and lower
    // storeys to show through. Single-floor view enhances selected floor.
-   const alpha=floor==='all'?.34:.58;
-   for(const material of palette)material.alpha=alpha;
+   const alpha=floor==='all'?.40:.55;
+   for(const [index,material] of palette.entries()){const t=index/(BAND_COUNT-1);material.alpha=alpha+((floor==='all'?.88:.95)-alpha)*t*t;}
    for(const [id,region] of floors){
     const visible=floor==='all'||floor===id;
     const inputs=byFloor.get(id)||[];
@@ -74,10 +74,10 @@ export function createHeatmapLayer(scene,navigation,points){
      for(const part of region.parts)part.mesh.visible=false;
      continue;
     }
-    const signature=metric+'|'+inputs.map(p=>p.code+':'+p.score.toFixed(5)).join(',');
+    const signature=metric+'|'+inputs.map(p=>p.code+':'+p.score.toFixed(5)+':'+Number(p.abnormal)).join(',');
     if(region.signature!==signature){
      clearFloor(region);
-     const bands=buildHeatmapBands(region.grid,inputs,BAND_COUNT);
+     const bands=buildRainbowBands(region.grid,inputs,footprints,region.elevation,metric,BAND_COUNT);
      for(const band of bands){
       const geometry=new ReadableGeometry(scene,{
        primitive:'triangles',positions:band.positions,
