@@ -14,7 +14,7 @@ test('Reject invalid sensor, room, unit, type, duplicate and nonfinite value bef
  for(const x of [{...r,sensor_id:'bad'},{...r,room_id:'bad'},{...r,unit:'bad'},{...r,sensor_type:'power'},{...r,value:NaN},{...r,value:'24'},{...r,timestamp:'bad'}])assert.throws(()=>normalizeReadings(x));
  assert.throws(()=>normalizeReadings({readings:[r,r]}));assert.throws(()=>normalizeReadings({readings:[]}));
 });
-async function withServer(pool,run){const app=createSensorApp({pool});const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{await run('http://127.0.0.1:'+server.address().port)}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}}
+async function withServer(pool,run){const app=createSensorApp({pool,schema:'twin18'});const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{await run('http://127.0.0.1:'+server.address().port)}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}}
 const post=(url,body)=>fetch(url+'/api/sensor-readings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 test('HTTP batch commits 18 rows, publishes SSE, deduplicates retries, and restores ordered history from PostgreSQL',async()=>{
  const db=new PGlite();await db.exec(fs.readFileSync('database/twin18.sql','utf8'));

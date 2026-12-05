@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {createSensorApp} from '../server/sensorServer.js';import {registry} from '../server/sensorContract.js';
 import {PGlite} from '@electric-sql/pglite';import fs from 'node:fs';
 const envelope=(id='a'.repeat(32),sequence=1,timestamp='2026-01-01T00:00:00+08:00')=>({producer:'people_driven_v3.0_dataset_replay',replay_id:id,sequence,batch_id:`${id}:${sequence}`,dataset:'fault_weather_2026_q1',clock_domain:'same_host',generated_at_utc:new Date().toISOString(),readings:registry.map(p=>({sensor_id:p.code,room_id:p.simulatorRoomId,sensor_type:p.sensorType,unit:p.unit,timestamp,value:p.unit==='binary'?0:26.34,quality_flag:'ok'}))});
-const withServer=async(pool,fn)=>{const server=createSensorApp({pool}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{await fn(`http://127.0.0.1:${server.address().port}`)}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}};
+const withServer=async(pool,fn)=>{const server=createSensorApp({pool,schema:'twin18'}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));try{await fn(`http://127.0.0.1:${server.address().port}`)}finally{server.closeAllConnections();await new Promise(r=>server.close(r))}};
 const post=(base,payload)=>fetch(base+'/api/sensor-readings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
 test('Atomic SSE batch, safe retries, missing values, order and rewind isolation',async()=>{
  await withServer(null,async base=>{
