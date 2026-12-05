@@ -18,17 +18,18 @@ function modelUrl(){
  if(u.protocol!=='http:'||!['127.0.0.1','localhost'].includes(u.hostname))throw Error('OLLAMA_URL must use local HTTP');
  return u.origin;
 }
-const validRow=r=>r&&typeof r.point_code==='string'&&typeof r.timestamp==='string'&&Number.isFinite(Date.parse(r.timestamp))&&
+const timestampMs=value=>value instanceof Date?value.getTime():Date.parse(value);
+const validRow=r=>r&&typeof r.point_code==='string'&&(typeof r.timestamp==='string'||r.timestamp instanceof Date)&&Number.isFinite(timestampMs(r.timestamp))&&
  typeof r.value==='number'&&Number.isFinite(r.value)&&!['invalid','bad','missing','fault','error'].includes(String(r.quality||'').toLowerCase());
 export function fiveMinuteObservedRows(rows,allowedCodes,cutoff){
  const allowed=new Set(allowedCodes),seen=new Map();
  for(const row of rows||[]){
   if(!validRow(row)||!allowed.has(row.point_code))continue;
-  const ms=Date.parse(row.timestamp);
+  const ms=timestampMs(row.timestamp);
   if(ms>cutoff||ms<cutoff-90*86400000)continue;
   const key=row.point_code+'|'+Math.floor(ms/300000);
   const prev=seen.get(key);
-  if(!prev||Date.parse(prev.timestamp)<ms)seen.set(key,{point_code:row.point_code,value:row.value,quality:row.quality||'simulated',timestamp:row.timestamp});
+  if(!prev||Date.parse(prev.timestamp)<ms)seen.set(key,{point_code:row.point_code,value:row.value,quality:row.quality||'simulated',timestamp:row.timestamp instanceof Date?row.timestamp.toISOString():row.timestamp});
  }
  return [...seen.values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).slice(-7500);
 }
@@ -93,13 +94,13 @@ export function createE8AMonitor({getHistory,getSource,fetchImpl=fetch,now=Date.
    for(const row of current){
     if(!validRow(row))continue;
     const prior=latest.get(row.point_code);
-    if(!prior||Date.parse(row.timestamp)>Date.parse(prior.timestamp))latest.set(row.point_code,row);
+    if(!prior||timestampMs(row.timestamp)>timestampMs(prior.timestamp))latest.set(row.point_code,row);
    }
    // Iterate over the least recently examined sensor first; do not let
    // frequently updating channels starve other sensors. Only one inference
    // runs at a time on an 8 GB M1, never 18 concurrent model instances.
    const eligible=activePoints.filter(p=>latest.has(p.code)).filter(p=>{
-    const stamp=Date.parse(latest.get(p.code).timestamp);
+    const stamp=timestampMs(latest.get(p.code).timestamp);
     const bucket=Math.floor(stamp/300000);
     const previous=results.get(p.code);
     const lastRun=runTimes.get(p.code)||0;
@@ -110,14 +111,14 @@ export function createE8AMonitor({getHistory,getSource,fetchImpl=fetch,now=Date.
    runTimes.set(target.code,now());
    const group=registry.filter(p=>p.assetId===target.assetId&&E8A_TYPES.has(p.sensorType));
    const history=await getHistory(group.map(p=>p.code));
-   const cutoff=Date.parse(latest.get(target.code).timestamp);
+   const cutoff=timestampMs(latest.get(target.code).timestamp);
    const rows=fiveMinuteObservedRows(history,group.map(p=>p.code),cutoff);
    if(!rows.length)return;
    const response=await fetchImpl(bridgeUrl()+'/detect',{
     method:'POST',headers:{'Content-Type':'application/json'},
     signal:AbortSignal.timeout(240000),
     body:JSON.stringify({sensor_id:target.code,as_of:new Date(cutoff).toISOString(),
-      points:group,history:rows})
+      points:group.map(p=>({code:p.code,assetId:p.assetId,sensorType:p.sensorType})),history:rows})
    });
    const data=await response.json();
    if(!response.ok)throw Error(data.error||'E8-A service returned '+response.status);
