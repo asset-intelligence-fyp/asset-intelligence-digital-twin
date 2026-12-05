@@ -32,10 +32,24 @@ export function prepareSnapshot(raw,{metric,room,replay,cutoff}){
  const m=metrics[metric],t=Date.parse(cutoff);const rows=raw.map(r=>({t:new Date(r.timestamp).getTime(),value:r.quality==='synthetic'&&finite(r.value)&&r.value>=m.min&&r.value<=m.max?r.value:null,context:contextFor(r.context||{},room,metric)})).filter(r=>Number.isFinite(r.t)&&r.t<=t&&r.t>=t-12*STEP).sort((a,b)=>a.t-b.t);
  const latest=rows.at(-1);const observed=[];
  if(latest&&latest.t===t&&latest.value!==null){
+  // Keep the contiguous, valid tail of actual simulator observations.
+  // The supported simulation steps are 5, 60 and 300 seconds.
+  let start=rows.length-1;
+  while(start>0){
+   const previous=rows[start-1],next=rows[start];
+   if(previous.value===null||next.t-previous.t>STEP)break;
+   start--;
+  }
+
+  // Select causal observations without requiring identical clock alignment.
+  // Non-overlapping windows prevent reusing the same observation.
   for(let k=0;k<=12;k++){
    const at=t-k*STEP;let best=null;
-   for(const r of rows)if(r.t<=at&&at-r.t<=60000&&(!best||r.t>best.t))best=r;
-   if(!best||best.value===null)break; // contiguous usable history only
+   for(let i=start;i<rows.length;i++){
+    const r=rows[i];
+    if(r.t<=at&&at-r.t<STEP&&(!best||r.t>best.t))best=r;
+   }
+   if(!best||best.value===null)break;
    observed.unshift({timestamp:new Date(best.t).toISOString(),value:best.value,context:best.context});
   }
  }
@@ -76,12 +90,96 @@ export async function generate(snapshot,model,call=ollama){
  const additional=plan.tools.filter(t=>t!=='get_operational_context');
  if(!additional.length)throw Error('Model did not select a supplementary tool. Try again.');
  for(const tool of additional)addTool(tool,'llm_selected',String(plan.reason||'').slice(0,600));
- const result=await call(model,'Forecast the selected target at +5,+10,...,+60 simulated minutes using only the supplied evidence. Return exactly 12 numerical values in chronological order. Assume current operations persist unless evidence justifies another explicit assumption. Do not claim measured future conditions, exact diagnosis, confidence intervals, or actual physical building data. Explain how relevant observed operating conditions influence your forecast, citing TOOL-1 for mandatory context and at least one selected supplementary tool. Be explicit about uncertainty in future occupancy, HVAC and weather. A flat forecast is acceptable if evidence supports it; never invent changes. Do not state numerical slopes or forecast changes in interpretation; the application calculates these directly. Energy target is aggregate synthetic power in kW, not kWh, mapped to a BIM marker rather than a verified floor meter. Return JSON only.',{...task,evidence,metric_guidance:guidance[snapshot.metric]},obj({predictions:{type:'array',items:{type:'number',minimum:m.min,maximum:m.max},minItems:12,maxItems:12},interpretation:str,assumptions:{type:'array',items:str,maxItems:4},evidence_ids:{type:'array',items:{type:'string',enum:evidence.map(e=>e.id)},minItems:1}}));
- if(!Array.isArray(result.predictions)||result.predictions.length!==12||!result.predictions.every(v=>finite(v)&&v>=m.min&&v<=m.max)||typeof result.interpretation!=='string'||!result.interpretation.trim()||!Array.isArray(result.assumptions)||!result.assumptions.every(x=>typeof x==='string')||!Array.isArray(result.evidence_ids)||!result.evidence_ids.length||!result.evidence_ids.every(id=>evidence.some(e=>e.id===id))||!result.evidence_ids.includes('TOOL-1')||!result.evidence_ids.some(id=>trace.some(t=>t.id===id&&t.source==='llm_selected')))throw Error('Model response failed validation. No forecast saved.');
+ const supplementaryIds=trace
+ .filter(t=>t.source==='llm_selected')
+ .map(t=>t.id);
+
+ const requestForecast=(feedback=[])=>call(model,'Forecast the selected target at +5,+10,...,+60 simulated minutes using only the supplied evidence. Return exactly 12 numerical values in chronological order. Assume current operations persist unless evidence justifies another explicit assumption. Do not claim measured future conditions, exact diagnosis, confidence intervals, or actual physical building data. Explain how relevant observed operating conditions influence your forecast, Return context_evidence_id as TOOL-1 and supplementary_evidence_id as one of the supplied agent-selected tool IDs. Be explicit about uncertainty in future occupancy, HVAC and weather. A flat forecast is acceptable if evidence supports it; never invent changes. Do not state numerical slopes or forecast changes in interpretation; the application calculates these directly. Energy target is aggregate synthetic power in kW, not kWh, mapped to a BIM marker rather than a verified floor meter. Return JSON only.',{...task,evidence,metric_guidance:guidance[snapshot.metric],
+        required_citations:{
+         context_evidence_id:'TOOL-1',
+         supplementary_evidence_id:supplementaryIds
+        },correction:feedback.length?{
+      instruction:'Regenerate the complete forecast and correct every listed validation failure. Return valid JSON only.',
+      failures:feedback
+    }:undefined},obj({predictions:{type:'array',items:{type:'number',minimum:m.min,maximum:m.max},minItems:12,maxItems:12},interpretation:str,assumptions:{type:'array',items:str,maxItems:4},context_evidence_id:{
+         type:'string',enum:['TOOL-1']
+        },
+        supplementary_evidence_id:{
+         type:'string',enum:supplementaryIds
+        }}));
+
+ function validateForecast(result){
+  const errors=[];
+
+  if(!Array.isArray(result?.predictions)||
+     result.predictions.length!==12)
+   errors.push('Return exactly 12 numerical predictions.');
+  else if(!result.predictions.every(
+    v=>finite(v)&&v>=m.min&&v<=m.max))
+   errors.push('All predictions must be finite numbers between '+m.min+' and '+m.max+' '+m.unit+'.');
+
+  if(typeof result?.interpretation!=='string'||
+     !result.interpretation.trim())
+   errors.push('Return a non-empty interpretation.');
+
+  if(!Array.isArray(result?.assumptions)||
+     result.assumptions.length>4||
+     !result.assumptions.every(x=>typeof x==='string'))
+   errors.push('Return an assumptions array of up to four strings.');
+
+  const ids=result?.evidence_ids;
+
+  if(!Array.isArray(ids)||!ids.length||
+     !ids.every(id=>evidence.some(e=>e.id===id)))
+   errors.push('Use valid context_evidence_id and supplementary_evidence_id values from: '+evidence.map(e=>e.id).join(', '));
+
+  if(!Array.isArray(ids)||!ids.includes('TOOL-1'))
+   errors.push('Set context_evidence_id to TOOL-1.');
+
+  if(!Array.isArray(ids)||!ids.some(id=>
+     trace.some(t=>t.id===id&&t.source==='llm_selected')))
+   errors.push('Set supplementary_evidence_id to one of: '+supplementaryIds.join(', ')+'');
+
+  return errors;
+ }
+
+ let result=null;
+ let failures=[];
+ let llmCalls=1;
+
+ for(let attempt=0;attempt<2;attempt++){
+  llmCalls++;
+  try{
+   const proposal=await requestForecast(failures);
+   result=proposal&&typeof proposal==='object'
+    ?{...proposal,evidence_ids:[
+      proposal.context_evidence_id,
+      proposal.supplementary_evidence_id
+     ]}
+    :proposal;
+   failures=validateForecast(result);
+  }catch(error){
+   if(!(error instanceof SyntaxError))throw error;
+   failures=['Return syntactically valid JSON.'];
+  }
+
+  if(!failures.length)break;
+
+  console.warn(
+   '[Operational forecast]',
+   snapshot.metric,model,
+   'Attempt '+(attempt+1)+':',
+   failures.join(' ')
+  );
+ }
+
+ if(failures.length)
+  throw Error('Model response failed validation after two attempts. '+failures.join(' '));
+
  const predictions=result.predictions.map((value,i)=>({timestamp:new Date(Date.parse(snapshot.cutoff)+(i+1)*STEP).toISOString(),value:round(value),baseline:current.value}));
  const first=predictions[0].value,last=predictions.at(-1).value,delta=round(last-current.value),min=Math.min(...predictions.map(p=>p.value)),max=Math.max(...predictions.map(p=>p.value));
  const calculated_summary=`From ${current.value} ${m.unit} at cutoff to ${last} ${m.unit} at +60 min (change ${delta>0?'+':''}${delta} ${m.unit}). First prediction: ${first} ${m.unit}; predicted range: ${min}–${max} ${m.unit}.`;
- return {...snapshot,status:'valid',model,calculated_summary,forecast_version:'context_aware_v2',generated_at:new Date().toISOString(),predictions,interpretation:result.interpretation.slice(0,1500),assumptions:result.assumptions.slice(0,4).map(x=>x.slice(0,400)),evidence_ids:result.evidence_ids,tool_trace:trace,llm_calls:2,tool_calls:trace.length,latency_ms:Date.now()-started,energy_kwh:snapshot.metric==='energy'?round(predictions.reduce((s,p)=>s+p.value/12,0),3):null};
+ return {...snapshot,status:'valid',model,calculated_summary,forecast_version:'context_aware_v2',generated_at:new Date().toISOString(),predictions,interpretation:result.interpretation.slice(0,1500),assumptions:result.assumptions.slice(0,4).map(x=>x.slice(0,400)),evidence_ids:result.evidence_ids,tool_trace:trace,llm_calls:llmCalls,tool_calls:trace.length,latency_ms:Date.now()-started,energy_kwh:snapshot.metric==='energy'?round(predictions.reduce((s,p)=>s+p.value/12,0),3):null};
 }
 export function registerOperationalForecast(app,{pool,schema,getSource}){
  if(!['twin18','digital_twin'].includes(schema))throw Error('Unsupported schema');
